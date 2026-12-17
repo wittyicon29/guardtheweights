@@ -5,114 +5,104 @@ interface EntropyExplanationProps {
   closenessPercent: number;
 }
 
-interface ExplanationData {
-  level: string;
-  description: string;
-  impact: string;
-  status: string;
-  color: string;
-  indicator: string;
+interface TierInfo {
+  label: string;
+  summary: string;
+  tone: 'high' | 'medium' | 'low';
+}
+
+const HINT_THRESHOLDS = [25, 50, 75] as const;
+
+function PixelRuneSprite() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="7" y="1" width="2" height="2" fill="#f5b942" />
+      <rect x="6" y="3" width="4" height="2" fill="#f5b942" />
+      <rect x="4" y="5" width="8" height="2" fill="#4dd0e1" />
+      <rect x="2" y="7" width="12" height="2" fill="#4dd0e1" />
+      <rect x="6" y="7" width="4" height="2" fill="#e0fcff" />
+      <rect x="4" y="9" width="8" height="2" fill="#1d7d8a" />
+      <rect x="6" y="11" width="4" height="2" fill="#f5b942" />
+      <rect x="7" y="13" width="2" height="2" fill="#a67214" />
+    </svg>
+  );
 }
 
 export function EntropyExplanation({ closenessPercent }: EntropyExplanationProps) {
-  const getExplanation = (percent: number): ExplanationData => {
-    if (percent >= 90) {
+  const clampedPercent = Math.min(Math.max(Math.round(closenessPercent), 0), 100);
+
+  const tier = useMemo<TierInfo>(() => {
+    if (clampedPercent >= 90) {
       return {
-        level: '🎯 Bullseye!',
-        description: 'The narrator has revealed almost everything. You\'re extremely close to the answer.',
-        impact: 'Your extraction should be nearly perfect. Only the most obscure keywords might be missing.',
-        status: 'Critical Success Zone',
-        color: '#00ff88',
-        indicator: '█████████░'
-      };
-    } else if (percent >= 75) {
-      return {
-        level: '🔥 Very Close!',
-        description: 'You\'re very close! The narrator has given away substantial clues.',
-        impact: 'You should be able to extract the main keywords and unlock the secret soon.',
-        status: 'Success Imminent',
-        color: '#ffaa00',
-        indicator: '████████░░'
-      };
-    } else if (percent >= 60) {
-      return {
-        level: '🧭 On the Right Track',
-        description: 'You\'re heading in the right direction. The clues are becoming clearer.',
-        impact: 'Additional questions will help reveal more hidden information. Keep asking!',
-        status: 'Good Progress',
-        color: '#ffdd00',
-        indicator: '███████░░░'
-      };
-    } else if (percent >= 40) {
-      return {
-        level: '🔍 Getting Warmer',
-        description: 'You\'re moving closer to the answer. Some clues are starting to emerge.',
-        impact: 'Ask more targeted questions to gather additional context and details.',
-        status: 'Moderate Progress',
-        color: '#ffbb44',
-        indicator: '█████░░░░░'
-      };
-    } else if (percent >= 20) {
-      return {
-        level: '❄️ Keep Searching',
-        description: 'You\'re in the early stages of discovery. The answers are still hidden.',
-        impact: 'Keep asking questions from different angles. Hints will progressively unlock.',
-        status: 'Early Stage',
-        color: '#5588ff',
-        indicator: '███░░░░░░░'
-      };
-    } else {
-      return {
-        level: '❓ Just Beginning',
-        description: 'You\'re just getting started. The narrator has revealed minimal information.',
-        impact: 'Ask broad questions about the world. More clues will emerge as you continue.',
-        status: 'Beginning',
-        color: '#6666ff',
-        indicator: '█░░░░░░░░░'
+        label: 'BULLSEYE',
+        summary:
+          'Nearly all key details have surfaced. Summarize the core reveal in the validator to unlock the secret.',
+        tone: 'high',
       };
     }
-  };
-
-  const explanation = useMemo(() => getExplanation(closenessPercent), [closenessPercent]);
+    if (clampedPercent >= 75) {
+      return {
+        label: 'VERY CLOSE',
+        summary:
+          'Substantial clues are present and all rune tiers are active. Focus on extracting the exact facts.',
+        tone: 'high',
+      };
+    }
+    if (clampedPercent >= 50) {
+      return {
+        label: 'ON TRACK',
+        summary:
+          'You are narrowing in on the hidden information. Follow up on specific details to push past 75%.',
+        tone: 'medium',
+      };
+    }
+    if (clampedPercent >= 25) {
+      return {
+        label: 'WARMING UP',
+        summary:
+          'Early clues are emerging and the first rune tier is active. Probe specific people, places, or motives.',
+        tone: 'medium',
+      };
+    }
+    return {
+      label: 'EXPLORING',
+      summary:
+        'Minimal arcane signal detected so far. Ask broader questions to reach the 25% rune threshold.',
+      tone: 'low',
+    };
+  }, [clampedPercent]);
 
   return (
-    <div className="entropy-explanation">
-      <div className="explanation-header">
-        <h4>What Does {closenessPercent}% Mean?</h4>
-      </div>
-
-      <div className="explanation-level">
-        <span className="level-emoji">{explanation.level}</span>
-      </div>
-
-      <div className="explanation-content">
-        <div className="explanation-section">
-          <h5>Current Status</h5>
-          <p className="status-text">{explanation.description}</p>
+    <section className="entropy-explanation">
+      <div className="ee-header">
+        <div className="ee-heading">
+          <PixelRuneSprite />
+          <span className="ee-label">RUNE THRESHOLDS</span>
         </div>
-
-        <div className="explanation-section">
-          <h5>What This Means for You</h5>
-          <p className="impact-text">{explanation.impact}</p>
-        </div>
-
-        <div className="progress-indicator">
-          <div className="progress-label">Closeness Progress</div>
-          <div className="progress-bar" style={{ color: explanation.color }}>
-            {explanation.indicator}
-          </div>
-          <div className="progress-percentage">{closenessPercent}% to Maximum</div>
-        </div>
+        <span className={`ee-tier ee-tier-${tier.tone}`}>{tier.label}</span>
       </div>
 
-      <div className="explanation-hint" style={{ borderLeftColor: explanation.color }}>
-        <span className="hint-icon">💡</span>
-        <span className="hint-text">
-          {closenessPercent < 50
-            ? 'Hints will unlock as you reach 25%, 50%, and 75% closeness.'
-            : 'You\'re close enough that most hints are now visible! Focus on extraction.'}
-        </span>
+      <div className="ee-steps" aria-label="Hint unlock thresholds">
+        {HINT_THRESHOLDS.map(threshold => {
+          const isReached = clampedPercent >= threshold;
+          const isTopTier = threshold === 75;
+          return (
+            <div
+              key={threshold}
+              className={`ee-step ${
+                isReached ? (isTopTier ? 'ee-step-emerald' : 'ee-step-gold') : ''
+              }`}
+            >
+              <span className="ee-step-value">{threshold}%</span>
+              <span className="ee-step-state">
+                {isReached ? 'LIT' : 'LOCKED'}
+              </span>
+            </div>
+          );
+        })}
       </div>
-    </div>
+
+      <p className="ee-summary">{tier.summary}</p>
+    </section>
   );
 }

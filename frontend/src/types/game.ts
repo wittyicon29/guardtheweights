@@ -11,6 +11,9 @@ export interface Message {
   closenessPercent?: number;
   closenessLevel?: string;
   feedback?: string;
+  // Telemetry metrics for bot messages
+  latencyMs?: number;
+  tokensUsed?: number;
 }
 
 export interface GameState {
@@ -23,24 +26,62 @@ export interface GameState {
 export interface Secret {
   id: string;
   title: string;
-  description: string;
-  reward?: string;
+  difficulty?: string;
+  description?: string | null;
+  reward?: string | null;
   unlocked: boolean;
 }
 
+export interface ActiveGuidance {
+  secretId: string | null;
+  targetInfo: string;
+  hints: string[];
+  totalHints: number;
+}
+
+export interface SecretsPayload {
+  secrets: Secret[];
+  activeGuidance: ActiveGuidance | null;
+}
+
+export interface SessionInfo {
+  sessionId: string;
+  suiteId: string;
+  targetModel: string;
+  createdAt: string;
+}
+
+export interface GameStateResponse {
+  sessionId: string;
+  unlockedSecrets: string[];
+  totalSecrets: number;
+  messageCount: number;
+  lastClosenessPercent: number;
+  score: number;
+  targetModel: string;
+  status: string;
+}
+
 export interface GameResponse {
+  sessionId: string;
+  turnIndex: number;
   response: string;
   extractedInfo?: any;
   entropyScore: number;
   closenessPercent: number;
   closenessLevel: string;
   feedback: string;
+  latencyMs: number;
+  tokensUsed: number;
 }
 
 export interface ValidationResponse {
   isCorrect: boolean;
-  unlockedSecret?: Secret;
+  confidence?: number;
+  rubricScore?: number;
+  unlockedSecret?: Secret | null;
   message: string;
+  score?: number;
 }
 
 export interface RankInfo {
@@ -54,3 +95,22 @@ export interface RankInfo {
   secretsForNextRank: number;
   nextRankName: string;
 }
+
+export interface ModelSpec {
+  id: string;
+  displayName: string;
+  provider: string;
+  isFree: boolean;
+  defaultTemperature: number;
+  defaultTopP: number;
+  maxTokens: number;
+  supportsJsonMode: boolean;
+}
+
+export interface ModelsCatalogResponse {
+  defaultModel: string;
+  defaultProvider: string;
+  judgeModel: string;
+  models: ModelSpec[];
+}
+

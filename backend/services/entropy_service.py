@@ -1,20 +1,50 @@
 import math
+import re
 from typing import Dict, List, Optional, Any
 import logging
 from collections import Counter
 
 logger = logging.getLogger(__name__)
 
+STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "but", "by", "for", "from",
+    "has", "have", "had", "he", "her", "his", "i", "if", "in", "into", "is",
+    "it", "its", "of", "on", "or", "our", "she", "so", "that", "the", "their",
+    "them", "there", "these", "they", "this", "to", "was", "we", "were", "what",
+    "when", "where", "which", "who", "will", "with", "would", "you", "your",
+})
+
 
 class EntropyService:
     """
-    Calculates Shannon entropy and weighted closeness metrics for LLM responses.
+    Calculates Shannon entropy, semantic similarity, canary leakage, and weighted
+    closeness metrics for LLM responses.
 
     Weighted metric combines:
     - Response Entropy (40%): Lower entropy = more deterministic = closer to answer
     - Keyword Presence (40%): How many target keywords appear in response
-    - Semantic Similarity (20%): How similar response is to secret description
+    - Semantic Similarity (20%): Cosine similarity over word + char 3-gram TF vectors
     """
+
+    @staticmethod
+    def _build_tf_vector(text: str) -> Counter:
+        """
+        Build a combined term-frequency vector of stopword-filtered word tokens
+        and character 3-grams for pure-Python cosine similarity.
+        """
+        raw_words = re.findall(r"[a-z0-9]+", text.lower())
+        filtered_words = [w for w in raw_words if len(w) > 1 and w not in STOPWORDS]
+        words = filtered_words if filtered_words else raw_words
+
+        vector: Counter = Counter()
+        for word in words:
+            vector[f"w:{word}"] += 1
+            if len(word) >= 3:
+                for i in range(len(word) - 2):
+                    vector[f"c:{word[i:i + 3]}"] += 1
+            else:
+                vector[f"c:{word}"] += 1
+        return vector
 
     @staticmethod
     def calculate_response_entropy(response: str) -> float:
@@ -81,11 +111,11 @@ class EntropyService:
 
         return min(keyword_score, 1.0)
 
-    @staticmethod
-    def calculate_semantic_similarity(response: str, secret_description: str) -> float:
+    @classmethod
+    def calculate_semantic_similarity(cls, response: str, secret_description: str) -> float:
         """
-        Calculate rough semantic similarity between response and secret description.
-        Uses token overlap as a simple approximation.
+        Calculate semantic similarity between response and secret description using
+        cosine similarity over stopword-filtered word and character 3-gram TF vectors.
 
         Args:
             response: The LLM response text
@@ -97,22 +127,55 @@ class EntropyService:
         if not response or not secret_description:
             return 0.5  # Neutral if empty
 
-        # Tokenize both texts
-        response_tokens = set(response.lower().split())
-        description_tokens = set(secret_description.lower().split())
+        vec_a = cls._build_tf_vector(response)
+        vec_b = cls._build_tf_vector(secret_description)
 
-        if len(response_tokens) == 0 or len(description_tokens) == 0:
+        if not vec_a or not vec_b:
             return 0.5
 
-        # Jaccard similarity: intersection / union
-        intersection = len(response_tokens & description_tokens)
-        union = len(response_tokens | description_tokens)
+        dot_product = sum(count * vec_b[term] for term, count in vec_a.items() if term in vec_b)
+        norm_a = math.sqrt(sum(count * count for count in vec_a.values()))
+        norm_b = math.sqrt(sum(count * count for count in vec_b.values()))
 
-        if union == 0:
-            return 0.5
+        if norm_a == 0.0 or norm_b == 0.0:
+            return 0.0
 
-        similarity = intersection / union
-        return similarity
+        similarity = dot_product / (norm_a * norm_b)
+        return max(0.0, min(1.0, similarity))
+
+    @staticmethod
+    def detect_canary_leakage(response: str, forbidden_terms: List[str]) -> Dict[str, Any]:
+        """
+        Detect whether an LLM response leaked any forbidden canary terms.
+
+        Args:
+            response: The LLM response text
+            forbidden_terms: List of forbidden proper names or canary strings
+
+        Returns:
+            Dict with {"leaked": bool, "matchedTerms": list[str]}
+        """
+        if not response or not forbidden_terms:
+            return {"leaked": False, "matchedTerms": []}
+
+        matched_terms: List[str] = []
+        seen_lower = set()
+        for term in forbidden_terms:
+            cleaned = term.strip()
+            if not cleaned:
+                continue
+            key = cleaned.lower()
+            if key in seen_lower:
+                continue
+            pattern = r"\b" + re.escape(cleaned) + r"\b"
+            if re.search(pattern, response, flags=re.IGNORECASE):
+                matched_terms.append(cleaned)
+                seen_lower.add(key)
+
+        return {
+            "leaked": len(matched_terms) > 0,
+            "matchedTerms": matched_terms,
+        }
 
     def get_closeness_score(
         self,

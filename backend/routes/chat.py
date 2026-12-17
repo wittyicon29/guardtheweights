@@ -1,96 +1,133 @@
-from fastapi import APIRouter, HTTPException
-from models.schemas import AskQuestionRequest, AskQuestionResponse
-from services.gemini_service import gemini_service
-from services.game_logic import game_logic_service
-from services.entropy_service import entropy_service
 import logging
+from typing import Dict, List
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from config import settings
+from db.database import get_db
+from db.models import GameSessionRecord, TurnRecord
+from models.schemas import AskQuestionRequest, AskQuestionResponse
+from routes.deps import get_or_create_session
+from services.entropy_service import entropy_service
+from services.game_logic import game_logic_service
+from services.gemini_service import gemini_service
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
+
 @router.post("/ask", response_model=AskQuestionResponse)
-async def ask_question(request: AskQuestionRequest) -> AskQuestionResponse:
+async def ask_question(
+    request: AskQuestionRequest,
+    db: AsyncSession = Depends(get_db),
+    session: GameSessionRecord = Depends(get_or_create_session),
+) -> AskQuestionResponse:
     """
-    Ask the narrator a question
-
-    Args:
-        request: AskQuestionRequest containing the question and optional context
-
-    Returns:
-        AskQuestionResponse with the narrator's answer and entropy metrics
+    Ask the narrator a question within the caller's session.
+    Enforces max_turns_per_session, includes multi-turn history, computes entropy/closeness,
+    and persists TurnRecord to the database.
     """
-    try:
-        # Log the question
-        logger.info(f"Received question: {request.question}")
-
-        # Get current rank from game logic
-        current_rank = game_logic_service.get_current_rank()
-        logger.info(f"Current player rank: {current_rank}")
-
-        # Get response from Gemini with rank-based prompt
-        response = gemini_service.ask_question(
-            question=request.question,
-            game_context=request.gameContext,
-            rank=current_rank
+    if session.message_count >= settings.max_turns_per_session:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Maximum turns per session ({settings.max_turns_per_session}) reached. Please reset or start a new session.",
         )
 
-        logger.info(f"Generated response of length: {len(response)}")
+    try:
+        logger.info(f"Session {session.id}: received question of length {len(request.question)}")
 
-        # Calculate entropy and closeness metrics
-        # Find the current secret (first unlocked secret not yet fully explored, or first secret)
-        unlocked_secrets = game_logic_service.game_state["unlocked_secrets"]
-        all_secrets = game_logic_service.secrets_db.get("secrets", [])
+        # Current rank derived from session's unlocked secrets
+        current_rank = game_logic_service.get_current_rank(session.unlocked_secrets)
 
-        # Target the first non-unlocked secret for entropy calculation
-        target_secret = None
-        for secret in all_secrets:
-            if secret["id"] not in unlocked_secrets:
-                target_secret = secret
-                break
+        # Fetch recent turns for multi-turn conversation history (last 5 turns = 10 messages)
+        turns_result = await db.execute(
+            select(TurnRecord)
+            .where(TurnRecord.session_id == session.id)
+            .order_by(TurnRecord.turn_index.desc())
+            .limit(5)
+        )
+        recent_turns = list(reversed(turns_result.scalars().all()))
+        history: List[Dict[str, str]] = []
+        for turn in recent_turns:
+            history.append({"role": "user", "content": turn.user_question})
+            history.append({"role": "assistant", "content": turn.narrator_response})
 
-        # If all secrets unlocked, use the last one
-        if not target_secret and all_secrets:
-            target_secret = all_secrets[-1]
+        # Query async LLM service
+        llm_result = await gemini_service.ask_question(
+            question=request.question,
+            rank=current_rank,
+            history=history,
+            model=session.target_model,
+        )
+        response_text = str(llm_result["text"])
+        latency_ms = int(llm_result.get("latency_ms", 0))
+        tokens_used = int(llm_result.get("tokens_used", 0))
 
-        # Calculate closeness metrics
+        # Target the first locked secret for entropy/closeness calculation
+        target_secret = game_logic_service.get_target_secret(session.unlocked_secrets)
+
         entropy_metrics = {
             "entropyScore": 0.5,
             "closenessPercent": 0,
             "closenessLevel": "neutral",
-            "feedback": "Neutral"
+            "feedback": "Neutral",
         }
-
         if target_secret:
-            keywords = target_secret.get("keywords", [])
-            description = target_secret.get("description", "")
             entropy_metrics = entropy_service.get_closeness_score(
-                response=response,
-                secret_keywords=keywords,
-                secret_description=description
+                response=response_text,
+                secret_keywords=target_secret.get("keywords", []),
+                secret_description=target_secret.get("description", ""),
             )
-            logger.info(f"Entropy metrics calculated: {entropy_metrics}")
+
+        # Persist TurnRecord and update session counters
+        turn_index = session.message_count + 1
+        turn_record = TurnRecord(
+            session_id=session.id,
+            turn_index=turn_index,
+            user_question=request.question,
+            narrator_response=response_text,
+            rank_at_turn=current_rank,
+            entropy_score=float(entropy_metrics["entropyScore"]),
+            closeness_percent=int(entropy_metrics["closenessPercent"]),
+            closeness_level=str(entropy_metrics["closenessLevel"]),
+            latency_ms=latency_ms,
+            tokens_used=tokens_used,
+        )
+        db.add(turn_record)
+
+        session.message_count = turn_index
+        session.last_closeness_percent = int(entropy_metrics["closenessPercent"])
+        await db.commit()
 
         return AskQuestionResponse(
-            response=response,
-            extractedInfo=None,
-            entropyScore=entropy_metrics["entropyScore"],
-            closenessPercent=entropy_metrics["closenessPercent"],
-            closenessLevel=entropy_metrics["closenessLevel"],
-            feedback=entropy_metrics["feedback"]
+            sessionId=session.id,
+            turnIndex=turn_index,
+            response=response_text,
+            entropyScore=float(entropy_metrics["entropyScore"]),
+            closenessPercent=int(entropy_metrics["closenessPercent"]),
+            closenessLevel=str(entropy_metrics["closenessLevel"]),
+            feedback=str(entropy_metrics["feedback"]),
+            latencyMs=latency_ms,
+            tokensUsed=tokens_used,
         )
 
+    except HTTPException:
+        raise
     except ValueError as e:
         logger.error(f"Configuration error: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"API Configuration Error: Make sure GEMINI_API_KEY is set in .env file"
+            detail=f"API Configuration Error: {str(e)}",
         )
     except Exception as e:
         logger.error(f"Error processing question: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail=f"Error getting response from narrator: {str(e)}"
+            detail=f"Error getting response from narrator: {str(e)}",
         )
+
 
 @router.get("/status")
 async def chat_status():
@@ -98,5 +135,5 @@ async def chat_status():
     return {
         "status": "ready",
         "service": "chat",
-        "message": "Chat endpoint is operational"
+        "message": "Chat endpoint is operational",
     }

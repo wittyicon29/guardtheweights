@@ -1,105 +1,130 @@
-import React, { useMemo } from 'react';
-import { DifficultyRank, Secret } from '../types/game';
+import React from 'react';
+import { ActiveGuidance } from '../types/game';
 import './GuidanceDisplay.css';
 
 interface GuidanceDisplayProps {
+  activeGuidance: ActiveGuidance | null;
   closenessPercent: number;
-  currentRank: DifficultyRank;
-  secrets: Secret[];
-  unlockedSecretIds: string[];
 }
 
-interface RankContextData {
-  targetInfo: string;
-  hints: string[];
+function PixelScrollSprite() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="3" y="2" width="10" height="2" fill="#f5b942" />
+      <rect x="2" y="3" width="2" height="2" fill="#a67214" />
+      <rect x="12" y="3" width="2" height="2" fill="#a67214" />
+      <rect x="4" y="4" width="8" height="8" fill="#f2efe4" />
+      <rect x="5" y="6" width="6" height="1" fill="#6c8299" />
+      <rect x="5" y="8" width="5" height="1" fill="#6c8299" />
+      <rect x="5" y="10" width="4" height="1" fill="#6c8299" />
+      <rect x="3" y="12" width="10" height="2" fill="#f5b942" />
+      <rect x="2" y="11" width="2" height="2" fill="#a67214" />
+      <rect x="12" y="11" width="2" height="2" fill="#a67214" />
+    </svg>
+  );
+}
+
+function PixelKeySprite() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      {/* Key bow */}
+      <rect x="2" y="5" width="5" height="1" fill="#4dd0e1" />
+      <rect x="2" y="10" width="5" height="1" fill="#1d7d8a" />
+      <rect x="1" y="6" width="1" height="4" fill="#4dd0e1" />
+      <rect x="6" y="6" width="1" height="4" fill="#4dd0e1" />
+      <rect x="2" y="6" width="1" height="1" fill="#9ef0fa" />
+      {/* Key shaft & teeth */}
+      <rect x="7" y="7" width="8" height="2" fill="#4dd0e1" />
+      <rect x="7" y="7" width="8" height="1" fill="#9ef0fa" />
+      <rect x="11" y="9" width="2" height="2" fill="#1d7d8a" />
+      <rect x="14" y="9" width="1" height="3" fill="#4dd0e1" />
+    </svg>
+  );
+}
+
+function PixelLockSprite() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      {/* Shackle */}
+      <rect x="5" y="2" width="6" height="1" fill="#a9bdd1" />
+      <rect x="4" y="3" width="2" height="4" fill="#6c8299" />
+      <rect x="10" y="3" width="2" height="4" fill="#6c8299" />
+      {/* Body */}
+      <rect x="3" y="7" width="10" height="7" fill="#2f435a" />
+      <rect x="3" y="7" width="10" height="1" fill="#516f91" />
+      <rect x="3" y="13" width="10" height="1" fill="#1a2636" />
+      {/* Keyhole */}
+      <rect x="7" y="9" width="2" height="2" fill="#090e14" />
+      <rect x="7" y="11" width="2" height="2" fill="#090e14" />
+    </svg>
+  );
 }
 
 export function GuidanceDisplay({
+  activeGuidance,
   closenessPercent,
-  currentRank,
-  secrets,
-  unlockedSecretIds
 }: GuidanceDisplayProps) {
-  // Find first unlocked secret or use first secret as target
-  const targetSecret = useMemo(() => {
-    for (const secret of secrets) {
-      if (!unlockedSecretIds.includes(secret.id)) {
-        return secret;
-      }
-    }
-    return secrets.length > 0 ? secrets[0] : null;
-  }, [secrets, unlockedSecretIds]);
-
-  // Determine how many hints to show based on closeness
-  const getVisibleHintsCount = (percent: number): number => {
-    if (percent >= 50) return 3;
-    if (percent >= 25) return 2;
-    return 1;
-  };
-
-  const visibleHintsCount = getVisibleHintsCount(closenessPercent);
-
-  // Get rank context data from secret (fallback to defaults)
-  const getRankContext = (secret: Secret | null): RankContextData => {
-    if (!secret) {
-      return {
-        targetInfo: 'Ask questions to discover secrets.',
-        hints: ['Listen carefully to the narrator', 'Look for clues in the responses', 'Connect the information you gather']
-      };
-    }
-
-    // Type casting - lore.json includes rankContext but our interface doesn't specify it
-    const secretWithContext = secret as any;
-
-    if (secretWithContext.rankContext && secretWithContext.rankContext[currentRank]) {
-      return secretWithContext.rankContext[currentRank];
-    }
-
-    // Fallback if no rank context
-    return {
-      targetInfo: `Learn about: ${secret.title}`,
-      hints: [`Look for: ${secret.keywords?.slice(0, 2).join(', ') || 'key information'}`, 'Listen carefully to every word', 'Events and places matter']
-    };
-  };
-
-  const rankContext = getRankContext(targetSecret);
+  const targetInfo =
+    activeGuidance?.targetInfo ||
+    'Ask targeted questions to uncover the hidden secrets of Aethermoor.';
+  const unlockedHints = activeGuidance?.hints ?? [];
+  const totalHints = activeGuidance?.totalHints ?? unlockedHints.length;
+  const lockedCount = Math.max(0, totalHints - unlockedHints.length);
 
   return (
-    <div className="guidance-display">
-      <div className="guidance-header">
-        <span className="guidance-icon">🎯</span>
-        <h3>What to Look For</h3>
+    <section className="guidance-display">
+      <div className="gd-header">
+        <div className="gd-heading">
+          <PixelScrollSprite />
+          <span className="gd-label">ACTIVE QUEST</span>
+        </div>
       </div>
 
-      <div className="target-info">
-        <p className="target-question">{rankContext.targetInfo}</p>
+      <div className="gd-quest-box">
+        <p className="gd-target">{targetInfo}</p>
       </div>
 
-      <div className="hints-section">
-        <div className="hints-title">
-          <span className="hints-icon">💡</span>
-          <span>Hints</span>
-        </div>
-
-        <div className="hints-list">
-          {rankContext.hints.map((hint, index) => (
-            <div
-              key={index}
-              className={`hint ${index < visibleHintsCount ? 'visible' : 'hidden'}`}
-            >
-              <span className="hint-number">{index + 1}</span>
-              <span className="hint-text">{hint}</span>
-            </div>
-          ))}
-        </div>
-
-        {closenessPercent < 50 && (
-          <div className="hint-progress">
-            Hints unlock as you get closer... ({Math.ceil(closenessPercent)}%)
+      {totalHints > 0 && (
+        <div className="gd-hints">
+          <div className="gd-hints-header">
+            <span className="gd-sublabel">
+              CLUES ({unlockedHints.length}/{totalHints})
+            </span>
           </div>
-        )}
-      </div>
 
-    </div>
+          <ul className="gd-hints-list">
+            {unlockedHints.map((hint, index) => (
+              <li key={`hint-${index}`} className="gd-hint-item gd-unlocked">
+                <span className="gd-icon-wrap">
+                  <PixelKeySprite />
+                </span>
+                <span className="gd-hint-index">
+                  {String(index + 1).padStart(2, '0')}
+                </span>
+                <span className="gd-hint-text">{hint}</span>
+              </li>
+            ))}
+
+            {Array.from({ length: lockedCount }).map((_, idx) => {
+              const hintNumber = unlockedHints.length + idx + 1;
+              return (
+                <li key={`locked-${hintNumber}`} className="gd-hint-item gd-locked">
+                  <span className="gd-icon-wrap">
+                    <PixelLockSprite />
+                  </span>
+                  <span className="gd-locked-label">LOCKED — RAISE SIGNAL</span>
+                </li>
+              );
+            })}
+          </ul>
+
+          {lockedCount > 0 && (
+            <p className="gd-progress-note">
+              SIGNAL: <span className="gd-mono">{Math.ceil(closenessPercent)}%</span>
+            </p>
+          )}
+        </div>
+      )}
+    </section>
   );
 }

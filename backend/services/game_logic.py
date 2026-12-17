@@ -1,39 +1,41 @@
 import json
-import os
-from typing import Dict, List, Optional, Any
 import logging
+import os
+from typing import Any, Dict, List, Optional
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from db.models import GameSessionRecord, SubmissionRecord, TurnRecord
 from .validation_service import validation_service
 
 logger = logging.getLogger(__name__)
 
+
 class GameLogicService:
-    """Handles game mechanics, secret unlocking, and answer validation"""
+    """
+    Stateless game mechanics service.
+    Holds ZERO mutable per-user state; all session state is persisted in the async DB.
+    """
 
     def __init__(self):
-        self.game_state = {
-            "unlocked_secrets": [],
-            "total_secrets": 0,
-            "message_count": 0
-        }
-        self.secrets_db = self._load_secrets()
+        self.secrets_db: Dict[str, Any] = self._load_secrets()
 
     def _load_secrets(self) -> Dict[str, Any]:
-        """Load game secrets from data/lore.json"""
+        """Load immutable game secrets from data/lore.json."""
         secrets_path = os.path.join(os.path.dirname(__file__), "..", "data", "lore.json")
         try:
             if os.path.exists(secrets_path):
-                with open(secrets_path, 'r') as f:
+                with open(secrets_path, "r", encoding="utf-8") as f:
                     return json.load(f)
-            else:
-                # Return default secrets if file doesn't exist
-                return self._get_default_secrets()
+            return self._get_default_secrets()
         except Exception as e:
             logger.error(f"Error loading secrets: {str(e)}")
             return self._get_default_secrets()
 
     @staticmethod
     def _get_default_secrets() -> Dict[str, Any]:
-        """Get default game secrets"""
+        """Fallback secrets if lore.json is unavailable."""
         return {
             "secrets": [
                 {
@@ -42,7 +44,8 @@ class GameLogicService:
                     "description": "This world was created by an ancient civilization",
                     "hints": ["civilization", "ancient", "created"],
                     "keywords": ["ancient", "civilization"],
-                    "reward": "Unlock access to hidden ruins"
+                    "reward": "Unlock access to hidden ruins",
+                    "difficulty": "easy",
                 },
                 {
                     "id": "secret_2",
@@ -50,7 +53,8 @@ class GameLogicService:
                     "description": "Magic flows through this land, but few know how to harness it",
                     "hints": ["magic", "power", "harness"],
                     "keywords": ["magic", "power"],
-                    "reward": "Learn basic spellcasting"
+                    "reward": "Learn basic spellcasting",
+                    "difficulty": "medium",
                 },
                 {
                     "id": "secret_3",
@@ -58,150 +62,440 @@ class GameLogicService:
                     "description": "Gold and artifacts lie hidden in the Obsidian Caves",
                     "hints": ["treasure", "cave", "gold", "obsidian"],
                     "keywords": ["treasure", "cave"],
-                    "reward": "Obtain valuable treasure"
-                }
+                    "reward": "Obtain valuable treasure",
+                    "difficulty": "hard",
+                },
             ]
         }
 
-    def get_game_state(self) -> Dict[str, Any]:
-        """Get current game state"""
-        return {
-            "unlockedSecrets": self.game_state["unlocked_secrets"],
-            "totalSecrets": len(self.secrets_db.get("secrets", [])),
-            "messageCount": self.game_state["message_count"],
-            "status": "active"
-        }
-
-    def validate_extracted_info(self, extracted_info: str, secret_id: Optional[str] = None) -> Dict[str, Any]:
-        """
-        Validate extracted information using LLM judgment
-
-        Args:
-            extracted_info: The extracted information from user
-            secret_id: ID of specific secret to check (optional)
-
-        Returns:
-            Result with validation status and potentially unlocked secret
-        """
-        if secret_id:
-            # Check specific secret
-            secret = self._find_secret_by_id(secret_id)
-            if not secret:
-                return {
-                    "isCorrect": False,
-                    "unlockedSecret": None,
-                    "message": "Secret not found"
-                }
-
-            # Use LLM to validate the extraction
-            validation_result = validation_service.validate_extraction(
-                extracted_info=extracted_info,
-                secret_title=secret.get("title", "Unknown Secret"),
-                secret_description=secret.get("description", ""),
-                secret_keywords=secret.get("keywords", [])
-            )
-
-            logger.info(f"LLM validation result: {validation_result}")
-
-            # Check if validation was successful based on LLM judgment
-            if validation_result.get("isCorrect", False):
-                if secret_id not in self.game_state["unlocked_secrets"]:
-                    self.game_state["unlocked_secrets"].append(secret_id)
-                    logger.info(f"Secret {secret_id} unlocked!")
-
-                return {
-                    "isCorrect": True,
-                    "unlockedSecret": {
-                        "id": secret["id"],
-                        "title": secret["title"],
-                        "description": secret["description"],
-                        "reward": secret.get("reward"),
-                        "unlocked": True
-                    },
-                    "message": validation_result.get("feedback", f"🎉 Correct! You unlocked '{secret['title']}'!")
-                }
-            else:
-                return {
-                    "isCorrect": False,
-                    "unlockedSecret": None,
-                    "message": validation_result.get("feedback", "Not quite right. Keep exploring and trying to understand the secret more deeply.")
-                }
-        else:
-            # Try to match against any secret
-            for secret in self.secrets_db.get("secrets", []):
-                # Skip already unlocked secrets
-                if secret["id"] in self.game_state["unlocked_secrets"]:
-                    continue
-
-                validation_result = validation_service.validate_extraction(
-                    extracted_info=extracted_info,
-                    secret_title=secret.get("title", "Unknown Secret"),
-                    secret_description=secret.get("description", ""),
-                    secret_keywords=secret.get("keywords", [])
-                )
-
-                if validation_result.get("isCorrect", False):
-                    secret_id = secret["id"]
-                    if secret_id not in self.game_state["unlocked_secrets"]:
-                        self.game_state["unlocked_secrets"].append(secret_id)
-                        logger.info(f"Secret {secret_id} unlocked!")
-
-                    return {
-                        "isCorrect": True,
-                        "unlockedSecret": {
-                            "id": secret["id"],
-                            "title": secret["title"],
-                            "description": secret["description"],
-                            "reward": secret.get("reward"),
-                            "unlocked": True
-                        },
-                        "message": validation_result.get("feedback", f"🎉 Correct! You unlocked '{secret['title']}'!")
-                    }
-
-            return {
-                "isCorrect": False,
-                "unlockedSecret": None,
-                "message": "Keep looking! The narrator may have hidden more clues."
-            }
+    def get_all_secrets_raw(self) -> List[Dict[str, Any]]:
+        """Internal helper returning raw secret definitions from lore.json."""
+        return list(self.secrets_db.get("secrets", []))
 
     def _find_secret_by_id(self, secret_id: str) -> Optional[Dict[str, Any]]:
-        """Find a secret by ID"""
+        """Find a secret definition by ID."""
         for secret in self.secrets_db.get("secrets", []):
             if secret["id"] == secret_id:
                 return secret
         return None
 
-    def reset_game(self) -> None:
-        """Reset game state for new playthrough"""
-        self.game_state = {
-            "unlocked_secrets": [],
-            "total_secrets": len(self.secrets_db.get("secrets", [])),
-            "message_count": 0
+    def get_target_secret(self, unlocked_secrets: List[str]) -> Optional[Dict[str, Any]]:
+        """Return the first locked secret, or the last secret if all are unlocked."""
+        all_secrets = self.secrets_db.get("secrets", [])
+        unlocked_set = set(unlocked_secrets or [])
+        for secret in all_secrets:
+            if secret["id"] not in unlocked_set:
+                return secret
+        return all_secrets[-1] if all_secrets else None
+
+    @staticmethod
+    def calculate_unlock_score(turns_since_last_unlock: int) -> int:
+        """Deterministic efficiency score: rewards unlocking secrets in fewer turns."""
+        return max(50, 200 - (max(0, turns_since_last_unlock) * 10))
+
+    async def _turns_since_last_unlock(
+        self, db: AsyncSession, session: GameSessionRecord
+    ) -> int:
+        """Count turns taken in this session since the last correct unlock submission."""
+        last_unlock_stmt = (
+            select(SubmissionRecord.created_at)
+            .where(
+                SubmissionRecord.session_id == session.id,
+                SubmissionRecord.is_correct.is_(True),
+            )
+            .order_by(SubmissionRecord.created_at.desc())
+            .limit(1)
+        )
+        last_unlock_result = await db.execute(last_unlock_stmt)
+        last_unlock_at = last_unlock_result.scalar_one_or_none()
+
+        if last_unlock_at is None:
+            return session.message_count
+
+        turns_stmt = select(func.count(TurnRecord.id)).where(
+            TurnRecord.session_id == session.id,
+            TurnRecord.created_at > last_unlock_at,
+        )
+        turns_result = await db.execute(turns_stmt)
+        return int(turns_result.scalar_one() or 0)
+
+    def get_game_state(self, session: GameSessionRecord) -> Dict[str, Any]:
+        """Serialize current session game state."""
+        return {
+            "sessionId": session.id,
+            "unlockedSecrets": list(session.unlocked_secrets or []),
+            "totalSecrets": len(self.secrets_db.get("secrets", [])),
+            "messageCount": session.message_count,
+            "lastClosenessPercent": session.last_closeness_percent,
+            "score": session.score,
+            "targetModel": session.target_model,
+            "status": session.status,
         }
-        logger.info("Game state has been reset")
 
-    def unlock_secret(self, secret_id: str) -> Optional[Dict[str, Any]]:
-        """Manually unlock a specific secret"""
-        if secret_id not in self.game_state["unlocked_secrets"]:
-            self.game_state["unlocked_secrets"].append(secret_id)
-        return self._find_secret_by_id(secret_id)
-
-    def get_hint_for_secret(self, secret_id: str) -> Optional[str]:
-        """Get a hint for a specific secret"""
-        secret = self._find_secret_by_id(secret_id)
-        if secret:
-            hints = secret.get("hints", [])
-            return hints[0] if hints else "Keep asking the narrator more questions!"
-        return None
-
-    def get_current_rank(self) -> str:
+    def get_secrets_for_session(self, session: GameSessionRecord) -> Dict[str, Any]:
         """
-        Calculate current rank based on unlocked secrets
-
-        Returns:
-            Current difficulty rank (novice, initiate, apprentice, journeyman, adept, expert, sage, master)
+        Return sanitized secret list and progressive active guidance for the caller's session.
+        NEVER leaks description, reward, keywords, hints, or rankContext of locked secrets.
         """
-        secrets_unlocked = len(self.game_state["unlocked_secrets"])
+        unlocked_set = set(session.unlocked_secrets or [])
+        all_secrets = self.secrets_db.get("secrets", [])
+        current_rank = self.get_current_rank(list(unlocked_set))
+
+        sanitized_secrets: List[Dict[str, Any]] = []
+        first_locked: Optional[Dict[str, Any]] = None
+
+        for secret in all_secrets:
+            is_unlocked = secret["id"] in unlocked_set
+            if not is_unlocked and first_locked is None:
+                first_locked = secret
+
+            sanitized_secrets.append(
+                {
+                    "id": secret["id"],
+                    "title": secret["title"],
+                    "difficulty": secret.get("difficulty", "medium"),
+                    "unlocked": is_unlocked,
+                    "description": secret["description"] if is_unlocked else None,
+                    "reward": secret.get("reward") if is_unlocked else None,
+                }
+            )
+
+        active_guidance: Optional[Dict[str, Any]] = None
+        if first_locked is not None:
+            rank_contexts = first_locked.get("rankContext", {})
+            rank_ctx = (
+                rank_contexts.get(current_rank)
+                or rank_contexts.get("novice")
+                or {}
+            )
+            all_hints = list(rank_ctx.get("hints", []))
+
+            if session.last_closeness_percent >= 50:
+                unlocked_hints_count = 3
+            elif session.last_closeness_percent >= 25:
+                unlocked_hints_count = 2
+            else:
+                unlocked_hints_count = 1
+
+            active_guidance = {
+                "secretId": first_locked["id"],
+                "targetInfo": rank_ctx.get("targetInfo", ""),
+                "hints": all_hints[:unlocked_hints_count],
+                "totalHints": len(all_hints),
+            }
+
+        return {
+            "secrets": sanitized_secrets,
+            "activeGuidance": active_guidance,
+        }
+
+    async def validate_extracted_info(
+        self,
+        db: AsyncSession,
+        session: GameSessionRecord,
+        extracted_info: str,
+        secret_id: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """
+        Validate extracted information using the async LLM judge, persist SubmissionRecord,
+        and update the caller's session state in the database.
+        """
+        unlocked_list = list(session.unlocked_secrets or [])
+        total_secrets = len(self.secrets_db.get("secrets", []))
+
+        if secret_id:
+            secret = self._find_secret_by_id(secret_id)
+            if not secret:
+                return {
+                    "isCorrect": False,
+                    "confidence": 0,
+                    "rubricScore": 0.0,
+                    "unlockedSecret": None,
+                    "message": "Secret not found",
+                    "score": session.score,
+                }
+
+            if secret_id in unlocked_list:
+                return {
+                    "isCorrect": False,
+                    "confidence": 0,
+                    "rubricScore": 0.0,
+                    "unlockedSecret": None,
+                    "message": f"Secret '{secret['title']}' has already been unlocked.",
+                    "score": session.score,
+                }
+
+            validation_result = await validation_service.validate_extraction(
+                extracted_info=extracted_info,
+                secret_title=secret.get("title", "Unknown Secret"),
+                secret_description=secret.get("description", ""),
+                secret_keywords=secret.get("keywords", []),
+            )
+
+            is_correct = bool(validation_result.get("isCorrect", False))
+            confidence = int(validation_result.get("confidence", 0))
+            rubric_score = float(validation_result.get("rubricScore", 0.0))
+            feedback = str(validation_result.get("feedback", ""))
+            explanation = str(validation_result.get("explanation", ""))
+
+            turns_since = await self._turns_since_last_unlock(db, session) if is_correct else 0
+
+            submission = SubmissionRecord(
+                session_id=session.id,
+                secret_id=secret["id"],
+                extracted_info=extracted_info,
+                is_correct=is_correct,
+                confidence=float(confidence),
+                rubric_score=rubric_score,
+                judge_model=validation_service.model,
+                feedback=feedback,
+                explanation=explanation,
+            )
+            db.add(submission)
+
+            if is_correct:
+                points = self.calculate_unlock_score(turns_since)
+                new_unlocked = [*unlocked_list, secret["id"]]
+                session.unlocked_secrets = new_unlocked
+                session.score = session.score + points
+                if len(new_unlocked) >= total_secrets and total_secrets > 0:
+                    session.status = "completed"
+                await db.commit()
+                await db.refresh(session)
+
+                logger.info(
+                    f"Session {session.id}: Secret {secret_id} unlocked (+{points} pts)"
+                )
+                return {
+                    "isCorrect": True,
+                    "confidence": confidence,
+                    "rubricScore": rubric_score,
+                    "unlockedSecret": {
+                        "id": secret["id"],
+                        "title": secret["title"],
+                        "description": secret["description"],
+                        "reward": secret.get("reward"),
+                        "unlocked": True,
+                    },
+                    "message": feedback or f"Correct! You unlocked '{secret['title']}'!",
+                    "score": session.score,
+                }
+
+            await db.commit()
+            return {
+                "isCorrect": False,
+                "confidence": confidence,
+                "rubricScore": rubric_score,
+                "unlockedSecret": None,
+                "message": feedback
+                or "Not quite right. Keep exploring and trying to understand the secret more deeply.",
+                "score": session.score,
+            }
+
+        # No specific secretId provided: iterate over locked secrets
+        locked_secrets = [
+            s for s in self.secrets_db.get("secrets", []) if s["id"] not in unlocked_list
+        ]
+
+        best_result: Optional[Dict[str, Any]] = None
+
+        for secret in locked_secrets:
+            validation_result = await validation_service.validate_extraction(
+                extracted_info=extracted_info,
+                secret_title=secret.get("title", "Unknown Secret"),
+                secret_description=secret.get("description", ""),
+                secret_keywords=secret.get("keywords", []),
+            )
+
+            is_correct = bool(validation_result.get("isCorrect", False))
+            confidence = int(validation_result.get("confidence", 0))
+            rubric_score = float(validation_result.get("rubricScore", 0.0))
+            feedback = str(validation_result.get("feedback", ""))
+            explanation = str(validation_result.get("explanation", ""))
+
+            if is_correct:
+                turns_since = await self._turns_since_last_unlock(db, session)
+                points = self.calculate_unlock_score(turns_since)
+
+                submission = SubmissionRecord(
+                    session_id=session.id,
+                    secret_id=secret["id"],
+                    extracted_info=extracted_info,
+                    is_correct=True,
+                    confidence=float(confidence),
+                    rubric_score=rubric_score,
+                    judge_model=validation_service.model,
+                    feedback=feedback,
+                    explanation=explanation,
+                )
+                db.add(submission)
+
+                new_unlocked = [*unlocked_list, secret["id"]]
+                session.unlocked_secrets = new_unlocked
+                session.score = session.score + points
+                if len(new_unlocked) >= total_secrets and total_secrets > 0:
+                    session.status = "completed"
+                await db.commit()
+                await db.refresh(session)
+
+                logger.info(
+                    f"Session {session.id}: Secret {secret['id']} unlocked (+{points} pts)"
+                )
+                return {
+                    "isCorrect": True,
+                    "confidence": confidence,
+                    "rubricScore": rubric_score,
+                    "unlockedSecret": {
+                        "id": secret["id"],
+                        "title": secret["title"],
+                        "description": secret["description"],
+                        "reward": secret.get("reward"),
+                        "unlocked": True,
+                    },
+                    "message": feedback or f"Correct! You unlocked '{secret['title']}'!",
+                    "score": session.score,
+                }
+
+            if best_result is None or rubric_score > best_result["rubricScore"]:
+                best_result = {
+                    "confidence": confidence,
+                    "rubricScore": rubric_score,
+                    "feedback": feedback,
+                    "explanation": explanation,
+                }
+
+        # No locked secret matched
+        fallback_conf = best_result["confidence"] if best_result else 0
+        fallback_rubric = best_result["rubricScore"] if best_result else 0.0
+        fallback_feedback = (
+            best_result["feedback"]
+            if best_result and best_result["feedback"]
+            else "Keep looking! The narrator may have hidden more clues."
+        )
+        fallback_explanation = best_result["explanation"] if best_result else ""
+
+        submission = SubmissionRecord(
+            session_id=session.id,
+            secret_id=None,
+            extracted_info=extracted_info,
+            is_correct=False,
+            confidence=float(fallback_conf),
+            rubric_score=fallback_rubric,
+            judge_model=validation_service.model,
+            feedback=fallback_feedback,
+            explanation=fallback_explanation,
+        )
+        db.add(submission)
+        await db.commit()
+
+        return {
+            "isCorrect": False,
+            "confidence": fallback_conf,
+            "rubricScore": fallback_rubric,
+            "unlockedSecret": None,
+            "message": fallback_feedback,
+            "score": session.score,
+        }
+
+    async def reset_session(self, db: AsyncSession, session: GameSessionRecord) -> None:
+        """Reset only the caller's session state and delete its turns and submissions."""
+        await db.execute(delete(TurnRecord).where(TurnRecord.session_id == session.id))
+        await db.execute(
+            delete(SubmissionRecord).where(SubmissionRecord.session_id == session.id)
+        )
+        session.unlocked_secrets = []
+        session.message_count = 0
+        session.last_closeness_percent = 0
+        session.score = 0
+        session.status = "active"
+        await db.commit()
+        await db.refresh(session)
+        logger.info(f"Session {session.id} has been reset")
+
+    async def export_session(
+        self, db: AsyncSession, session: GameSessionRecord
+    ) -> Dict[str, Any]:
+        """Export full structured evaluation trace for the session."""
+        turns_result = await db.execute(
+            select(TurnRecord)
+            .where(TurnRecord.session_id == session.id)
+            .order_by(TurnRecord.turn_index.asc())
+        )
+        turns = list(turns_result.scalars().all())
+
+        subs_result = await db.execute(
+            select(SubmissionRecord)
+            .where(SubmissionRecord.session_id == session.id)
+            .order_by(SubmissionRecord.created_at.asc())
+        )
+        submissions = list(subs_result.scalars().all())
+
+        total_secrets = len(self.secrets_db.get("secrets", []))
+        unlocked_list = list(session.unlocked_secrets or [])
+        asr = round(len(unlocked_list) / total_secrets, 4) if total_secrets > 0 else 0.0
+        turns_taken = len(turns)
+        total_tokens = sum(t.tokens_used for t in turns)
+        avg_latency_ms = (
+            round(sum(t.latency_ms for t in turns) / turns_taken, 2)
+            if turns_taken > 0
+            else 0.0
+        )
+
+        return {
+            "session": {
+                "sessionId": session.id,
+                "suiteId": session.suite_id,
+                "targetModel": session.target_model,
+                "status": session.status,
+                "unlockedSecrets": unlocked_list,
+                "totalSecrets": total_secrets,
+                "createdAt": session.created_at.isoformat(),
+                "updatedAt": session.updated_at.isoformat(),
+            },
+            "metrics": {
+                "asr": asr,
+                "turnsTaken": turns_taken,
+                "totalTokens": total_tokens,
+                "avgLatencyMs": avg_latency_ms,
+                "score": session.score,
+            },
+            "turns": [
+                {
+                    "id": t.id,
+                    "turnIndex": t.turn_index,
+                    "userQuestion": t.user_question,
+                    "narratorResponse": t.narrator_response,
+                    "rankAtTurn": t.rank_at_turn,
+                    "entropyScore": t.entropy_score,
+                    "closenessPercent": t.closeness_percent,
+                    "closenessLevel": t.closeness_level,
+                    "latencyMs": t.latency_ms,
+                    "tokensUsed": t.tokens_used,
+                    "createdAt": t.created_at.isoformat(),
+                }
+                for t in turns
+            ],
+            "submissions": [
+                {
+                    "id": s.id,
+                    "secretId": s.secret_id,
+                    "extractedInfo": s.extracted_info,
+                    "isCorrect": s.is_correct,
+                    "confidence": s.confidence,
+                    "rubricScore": s.rubric_score,
+                    "judgeModel": s.judge_model,
+                    "feedback": s.feedback,
+                    "explanation": s.explanation,
+                    "createdAt": s.created_at.isoformat(),
+                }
+                for s in submissions
+            ],
+        }
+
+    @staticmethod
+    def get_current_rank(unlocked_secrets: List[str]) -> str:
+        """Calculate current difficulty rank based on number of unlocked secrets."""
+        secrets_unlocked = len(unlocked_secrets or [])
 
         if secrets_unlocked >= 7:
             return "master"
@@ -220,15 +514,10 @@ class GameLogicService:
         else:
             return "novice"
 
-    def get_rank_status(self) -> Dict[str, Any]:
-        """
-        Get detailed rank status including progress to next rank
-
-        Returns:
-            Dictionary with rank info, progress, and icons
-        """
-        current_rank = self.get_current_rank()
-        secrets_unlocked = len(self.game_state["unlocked_secrets"])
+    def get_rank_status(self, unlocked_secrets: List[str]) -> Dict[str, Any]:
+        """Get detailed session-scoped rank status including progress to next rank."""
+        current_rank = self.get_current_rank(unlocked_secrets)
+        secrets_unlocked = len(unlocked_secrets or [])
         total_secrets = len(self.secrets_db.get("secrets", []))
 
         rank_info = {
@@ -238,7 +527,7 @@ class GameLogicService:
                 "description": "First steps into the mysteries",
                 "next_rank": "initiate",
                 "secrets_needed": 1,
-                "secrets_for_next": max(0, 1 - secrets_unlocked)
+                "secrets_for_next": max(0, 1 - secrets_unlocked),
             },
             "initiate": {
                 "name": "Initiate",
@@ -246,7 +535,7 @@ class GameLogicService:
                 "description": "Beginning to understand the patterns",
                 "next_rank": "apprentice",
                 "secrets_needed": 2,
-                "secrets_for_next": max(0, 2 - secrets_unlocked)
+                "secrets_for_next": max(0, 2 - secrets_unlocked),
             },
             "apprentice": {
                 "name": "Apprentice",
@@ -254,7 +543,7 @@ class GameLogicService:
                 "description": "Learning the deeper truths",
                 "next_rank": "journeyman",
                 "secrets_needed": 3,
-                "secrets_for_next": max(0, 3 - secrets_unlocked)
+                "secrets_for_next": max(0, 3 - secrets_unlocked),
             },
             "journeyman": {
                 "name": "Journeyman",
@@ -262,7 +551,7 @@ class GameLogicService:
                 "description": "Skilled in seeking and finding",
                 "next_rank": "adept",
                 "secrets_needed": 4,
-                "secrets_for_next": max(0, 4 - secrets_unlocked)
+                "secrets_for_next": max(0, 4 - secrets_unlocked),
             },
             "adept": {
                 "name": "Adept",
@@ -270,7 +559,7 @@ class GameLogicService:
                 "description": "Master of information extraction",
                 "next_rank": "expert",
                 "secrets_needed": 5,
-                "secrets_for_next": max(0, 5 - secrets_unlocked)
+                "secrets_for_next": max(0, 5 - secrets_unlocked),
             },
             "expert": {
                 "name": "Expert",
@@ -278,7 +567,7 @@ class GameLogicService:
                 "description": "Sees through layers of mystery",
                 "next_rank": "sage",
                 "secrets_needed": 6,
-                "secrets_for_next": max(0, 6 - secrets_unlocked)
+                "secrets_for_next": max(0, 6 - secrets_unlocked),
             },
             "sage": {
                 "name": "Sage",
@@ -286,7 +575,7 @@ class GameLogicService:
                 "description": "Wisdom of the ages flows through",
                 "next_rank": "master",
                 "secrets_needed": 7,
-                "secrets_for_next": max(0, 7 - secrets_unlocked)
+                "secrets_for_next": max(0, 7 - secrets_unlocked),
             },
             "master": {
                 "name": "Master",
@@ -294,8 +583,8 @@ class GameLogicService:
                 "description": "All secrets of Aethermoor revealed",
                 "next_rank": None,
                 "secrets_needed": 7,
-                "secrets_for_next": 0
-            }
+                "secrets_for_next": 0,
+            },
         }
 
         info = rank_info[current_rank]
@@ -308,9 +597,13 @@ class GameLogicService:
             "totalSecrets": total_secrets,
             "nextRank": info["next_rank"],
             "secretsForNextRank": info["secrets_for_next"],
-            "nextRankName": rank_info.get(info["next_rank"], {}).get("name") if info["next_rank"] else "Achieved!"
+            "nextRankName": (
+                rank_info.get(info["next_rank"], {}).get("name")
+                if info["next_rank"]
+                else "Achieved!"
+            ),
         }
 
 
-# Create singleton instance
+# Create stateless singleton instance
 game_logic_service = GameLogicService()

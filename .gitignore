@@ -30,6 +30,9 @@ env/
 .env
 .env.local
 *.log
+*.db
+*.sqlite
+*.sqlite3
 
 # Node/React
 node_modules/

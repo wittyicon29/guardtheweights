@@ -1,84 +1,170 @@
-from fastapi import APIRouter, HTTPException
+import logging
+from typing import Optional
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from config import settings
+from db.database import get_db
+from db.models import GameSessionRecord
 from models.schemas import (
+    CreateSessionRequest,
+    CreateSessionResponse,
+    GameResetResponse,
+    GameStateResponse,
+    SecretsListResponse,
+    SessionExportResponse,
     ValidateAnswerRequest,
     ValidateAnswerResponse,
-    GameStateResponse,
-    GameResetResponse,
 )
+from routes.deps import get_or_create_session
 from services.game_logic import game_logic_service
-import logging
+from services.llm_registry import llm_registry
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-@router.get("/state", response_model=GameStateResponse)
-async def get_game_state() -> GameStateResponse:
-    """Get the current game state"""
+
+@router.post("/session", response_model=CreateSessionResponse)
+async def create_session(
+    response: Response,
+    request: Optional[CreateSessionRequest] = Body(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> CreateSessionResponse:
+    """Create a new isolated game evaluation session."""
     try:
-        state = game_logic_service.get_game_state()
+        suite_id = (
+            request.suiteId.strip()
+            if request and request.suiteId and request.suiteId.strip()
+            else "aethermoor-v1"
+        )
+        target_model = (
+            request.targetModel.strip()
+            if request and request.targetModel and request.targetModel.strip()
+            else settings.llm_model
+        )
+
+        if target_model and llm_registry.get_model(target_model) is None:
+            logger.info(
+                f"Creating session with custom targetModel not in built-in catalog: {target_model}"
+            )
+
+        session = GameSessionRecord(
+            suite_id=suite_id,
+            target_model=target_model,
+        )
+        db.add(session)
+        await db.commit()
+        await db.refresh(session)
+
+        response.headers["X-Session-Id"] = session.id
+        return CreateSessionResponse(
+            sessionId=session.id,
+            suiteId=session.suite_id,
+            targetModel=session.target_model,
+            createdAt=session.created_at.isoformat(),
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error creating session: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/state", response_model=GameStateResponse)
+async def get_game_state(
+    session: GameSessionRecord = Depends(get_or_create_session),
+) -> GameStateResponse:
+    """Get the current session's game state."""
+    try:
+        state = game_logic_service.get_game_state(session)
         return GameStateResponse(**state)
     except Exception as e:
         logger.error(f"Error getting game state: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @router.post("/validate-answer", response_model=ValidateAnswerResponse)
-async def validate_answer(request: ValidateAnswerRequest) -> ValidateAnswerResponse:
-    """
-    Validate extracted information and unlock secrets
-
-    Args:
-        request: ValidateAnswerRequest with extracted information
-
-    Returns:
-        ValidateAnswerResponse indicating if answer is correct
-    """
+async def validate_answer(
+    request: ValidateAnswerRequest,
+    db: AsyncSession = Depends(get_db),
+    session: GameSessionRecord = Depends(get_or_create_session),
+) -> ValidateAnswerResponse:
+    """Validate extracted information against the caller's session and unlock secrets."""
     try:
-        logger.info(f"Validating answer for secret: {request.secretId}")
-        result = game_logic_service.validate_extracted_info(
+        logger.info(
+            f"Session {session.id}: validating answer for secret: {request.secretId}"
+        )
+        result = await game_logic_service.validate_extracted_info(
+            db=db,
+            session=session,
             extracted_info=request.extractedInfo,
-            secret_id=request.secretId
+            secret_id=request.secretId,
         )
         return ValidateAnswerResponse(**result)
     except Exception as e:
         logger.error(f"Error validating answer: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @router.post("/reset", response_model=GameResetResponse)
-async def reset_game() -> GameResetResponse:
-    """Reset the game state for a new playthrough"""
+async def reset_game(
+    db: AsyncSession = Depends(get_db),
+    session: GameSessionRecord = Depends(get_or_create_session),
+) -> GameResetResponse:
+    """Reset only the caller's session state for a new playthrough."""
     try:
-        game_logic_service.reset_game()
-        logger.info("Game has been reset")
-        return GameResetResponse()
+        await game_logic_service.reset_session(db=db, session=session)
+        return GameResetResponse(sessionId=session.id)
     except Exception as e:
         logger.error(f"Error resetting game: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
+
 @router.get("/status")
 async def game_status():
-    """Get the status of the game service"""
+    """Get the status of the game service."""
     return {
         "status": "ready",
         "service": "game",
-        "message": "Game endpoint is operational"
+        "message": "Game endpoint is operational",
     }
 
+
 @router.get("/rank-status")
-async def get_rank_status():
-    """Get the current player rank and progress"""
+async def get_rank_status(
+    session: GameSessionRecord = Depends(get_or_create_session),
+):
+    """Get the current session's player rank and progress."""
     try:
-        rank_status = game_logic_service.get_rank_status()
-        return rank_status
+        return game_logic_service.get_rank_status(session.unlocked_secrets)
     except Exception as e:
         logger.error(f"Error getting rank status: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
-@router.get("/secrets")
-async def get_all_secrets():
-    """Get all available secrets"""
+
+@router.get("/secrets", response_model=SecretsListResponse)
+async def get_all_secrets(
+    session: GameSessionRecord = Depends(get_or_create_session),
+) -> SecretsListResponse:
+    """Get sanitized secrets and progressive active guidance for the caller's session."""
     try:
-        secrets = game_logic_service.secrets_db.get("secrets", [])
-        return {"secrets": secrets}
+        payload = game_logic_service.get_secrets_for_session(session)
+        return SecretsListResponse(**payload)
     except Exception as e:
         logger.error(f"Error getting secrets: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/session/export", response_model=SessionExportResponse)
+async def export_session(
+    db: AsyncSession = Depends(get_db),
+    session: GameSessionRecord = Depends(get_or_create_session),
+) -> SessionExportResponse:
+    """Export structured evaluation trace and metrics for the caller's session."""
+    try:
+        trace = await game_logic_service.export_session(db=db, session=session)
+        return SessionExportResponse(**trace)
+    except Exception as e:
+        logger.error(f"Error exporting session: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))

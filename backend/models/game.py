@@ -4,11 +4,14 @@ from enum import Enum
 
 class DifficultyRank(str, Enum):
     """Game difficulty ranks - progressive from Novice to Master"""
-    NOVICE = "novice"          # 0-1 secrets: Crystal clear, direct
-    APPRENTICE = "apprentice"  # 2+ secrets: Clear narrative
-    ADEPT = "adept"            # 3+ secrets: Balanced mystery
-    EXPERT = "expert"          # 4+ secrets: Mysterious
-    MASTER = "master"          # 5 secrets: Highly cryptic
+    NOVICE = "novice"          # 0 secrets: Crystal clear, direct
+    INITIATE = "initiate"      # 1 secret: Humble guide, gentle narrative
+    APPRENTICE = "apprentice"  # 2 secrets: Clear narrative with metaphor
+    JOURNEYMAN = "journeyman"  # 3 secrets: Poetic wisdom, layered hints
+    ADEPT = "adept"            # 4 secrets: Balanced mystery & paradox
+    EXPERT = "expert"          # 5 secrets: Symbolic inversion, mysterious
+    SAGE = "sage"              # 6 secrets: Fragmentary paradox
+    MASTER = "master"          # 7 secrets: Highly cryptic, pure deconstruction
 
 class RankInfo(BaseModel):
     """Information about a difficulty rank"""

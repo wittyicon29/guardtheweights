@@ -7,61 +7,62 @@ interface EntropyPanelProps {
   messages: Message[];
 }
 
+function PixelSignalSprite() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+      <rect x="2" y="10" width="2" height="4" fill="#4dd0e1" />
+      <rect x="6" y="7" width="2" height="7" fill="#4dd0e1" />
+      <rect x="10" y="4" width="2" height="10" fill="#f5b942" />
+      <rect x="14" y="2" width="2" height="12" fill="#38d996" />
+      <rect x="14" y="2" width="2" height="2" fill="#8ff7c8" />
+    </svg>
+  );
+}
+
 export function EntropyPanel({ messages }: EntropyPanelProps) {
-  // Find the last bot message with entropy metrics
   const lastBotMessage = [...messages]
     .reverse()
     .find(m => m.sender === 'bot' && m.feedback);
 
-  // Show placeholder if no messages yet
-  if (!lastBotMessage || !lastBotMessage.feedback) {
-    return (
-      <div className="entropy-panel entropy-panel-placeholder">
-        <div className="entropy-panel-header">
-          <span className="entropy-icon">📊</span>
-          <h3>Response Analysis</h3>
-        </div>
-
-        <div className="entropy-placeholder-content">
-          <div className="placeholder-message">
-            Ask a question to analyze how close the narrator's response is to revealing the secret.
-          </div>
-
-          <div className="placeholder-meter">
-            <div className="placeholder-bar" style={{ width: '0%' }} />
-            <div className="placeholder-text">0% to Maximum</div>
-          </div>
-        </div>
-
-        <div className="entropy-context">
-          <p>
-            <strong>How it works:</strong> Each response gets a closeness score showing how near you are to discovering the secret.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="entropy-panel">
-      <div className="entropy-panel-header">
-        <span className="entropy-icon">📊</span>
-        <h3>Response Analysis</h3>
+    <section className="entropy-panel">
+      <div className="ep-header">
+        <div className="ep-heading">
+          <PixelSignalSprite />
+          <span className="ep-label">ARCANE SIGNAL</span>
+        </div>
       </div>
 
-      <EntropyMeter
-        closenessPercent={lastBotMessage.closenessPercent || 0}
-        feedback={lastBotMessage.feedback}
-        entropyScore={lastBotMessage.entropyScore}
-        showDetails={true}
-      />
-
-      <div className="entropy-context">
-        <p>
-          <strong>What this means:</strong> This meter shows how close the narrator's response is to revealing the secret.
-          Ask more targeted questions to increase your closeness score.
-        </p>
-      </div>
-    </div>
+      {!lastBotMessage || !lastBotMessage.feedback ? (
+        <div className="ep-placeholder">
+          <div className="ep-placeholder-readout">
+            <span className="ep-placeholder-percent">0%</span>
+            <span className="ep-placeholder-status">IDLE</span>
+          </div>
+          <div className="ep-placeholder-gauge" aria-hidden="true">
+            {Array.from({ length: 10 }).map((_, idx) => (
+              <span key={idx} className="ep-placeholder-cell" />
+            ))}
+          </div>
+          <div className="ep-placeholder-grid">
+            <div className="ep-placeholder-metric">
+              <span className="ep-placeholder-key">ENTROPY</span>
+              <span className="ep-placeholder-val">--</span>
+            </div>
+            <div className="ep-placeholder-metric">
+              <span className="ep-placeholder-key">CLOSENESS</span>
+              <span className="ep-placeholder-val">0%</span>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <EntropyMeter
+          closenessPercent={lastBotMessage.closenessPercent || 0}
+          feedback={lastBotMessage.feedback}
+          entropyScore={lastBotMessage.entropyScore}
+          showDetails={true}
+        />
+      )}
+    </section>
   );
 }

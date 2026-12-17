@@ -1,51 +1,81 @@
-from pydantic import BaseModel, Field
-from typing import Optional, Any
+from typing import Any, List, Optional
+from pydantic import BaseModel, ConfigDict, Field
+
 
 # Chat models
 class AskQuestionRequest(BaseModel):
-    question: str = Field(..., min_length=1, max_length=500, description="Question to ask the narrator")
-    gameContext: Optional[str] = Field(None, description="Optional game context/prompt")
-
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
             "example": {
                 "question": "What is the history of this place?",
-                "gameContext": "You are in an ancient temple"
             }
-        }
+        },
+    )
+
+    question: str = Field(
+        ..., min_length=1, max_length=500, description="Question to ask the narrator"
+    )
+
 
 class AskQuestionResponse(BaseModel):
+    sessionId: str = Field(..., description="Active session ID")
+    turnIndex: int = Field(..., description="1-based turn index in this session")
     response: str = Field(..., description="Response from the narrator")
-    extractedInfo: Optional[Any] = Field(None, description="Optional extracted information")
-    entropyScore: float = Field(default=0.5, description="Shannon entropy of response (0-1), lower = more deterministic")
-    closenessPercent: int = Field(default=50, description="Weighted closeness metric (0-100)")
-    closenessLevel: str = Field(default="neutral", description="Categorical closeness level (very_far, far, neutral, close, very_close)")
-    feedback: str = Field(default="Neutral", description="Human-readable feedback about closeness")
+    entropyScore: float = Field(
+        default=0.5,
+        description="Shannon entropy of response (0-1), lower = more deterministic",
+    )
+    closenessPercent: int = Field(
+        default=0, description="Weighted closeness metric (0-100)"
+    )
+    closenessLevel: str = Field(
+        default="neutral",
+        description="Categorical closeness level (very_far, far, neutral, close, very_close)",
+    )
+    feedback: str = Field(
+        default="Neutral", description="Human-readable feedback about closeness"
+    )
+    latencyMs: int = Field(default=0, description="LLM response latency in milliseconds")
+    tokensUsed: int = Field(default=0, description="Total tokens consumed by the LLM call")
 
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "response": "This ancient temple was built thousands of years ago by celestial beings...",
-                "extractedInfo": None,
-                "entropyScore": 0.62,
-                "closenessPercent": 45,
-                "closenessLevel": "neutral",
-                "feedback": "On the right track 🧭"
-            }
-        }
+
+# Session models
+class CreateSessionRequest(BaseModel):
+    suiteId: Optional[str] = Field(
+        default="aethermoor-v1", description="Evaluation suite ID"
+    )
+    targetModel: Optional[str] = Field(
+        default=None, max_length=128, description="Target LLM model ID for the narrator"
+    )
+
+
+class CreateSessionResponse(BaseModel):
+    sessionId: str
+    suiteId: str
+    targetModel: str
+    createdAt: str
+
 
 # Game models
 class ValidateAnswerRequest(BaseModel):
-    extractedInfo: str = Field(..., min_length=1, description="Extracted information to validate")
-    secretId: Optional[str] = Field(None, description="ID of the secret being unlocked")
-
-    class Config:
-        json_schema_extra = {
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
             "example": {
-                "extractedInfo": "The temple was built 3000 years ago",
-                "secretId": "secret_1"
+                "extractedInfo": "The Celestial Architects built Aethermoor over 10,000 years ago",
+                "secretId": "secret_1",
             }
-        }
+        },
+    )
+
+    extractedInfo: str = Field(
+        ..., min_length=1, max_length=2000, description="Extracted information to validate"
+    )
+    secretId: Optional[str] = Field(
+        None, description="ID of the secret being unlocked"
+    )
+
 
 class SecretData(BaseModel):
     id: str
@@ -54,31 +84,64 @@ class SecretData(BaseModel):
     reward: Optional[str] = None
     unlocked: bool = False
 
+
+class PublicSecretItem(BaseModel):
+    id: str
+    title: str
+    difficulty: str
+    unlocked: bool
+    description: Optional[str] = None
+    reward: Optional[str] = None
+
+
+class ActiveGuidance(BaseModel):
+    secretId: str
+    targetInfo: str
+    hints: List[str]
+    totalHints: int
+
+
+class SecretsListResponse(BaseModel):
+    secrets: List[PublicSecretItem]
+    activeGuidance: Optional[ActiveGuidance] = None
+
+
 class ValidateAnswerResponse(BaseModel):
     isCorrect: bool
+    confidence: int = Field(default=0, ge=0, le=100)
+    rubricScore: float = Field(default=0.0, ge=0.0, le=1.0)
     unlockedSecret: Optional[SecretData] = None
     message: str
+    score: int = 0
 
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "isCorrect": True,
-                "unlockedSecret": {
-                    "id": "secret_1",
-                    "title": "Temple History",
-                    "description": "The temple was indeed built 3000 years ago",
-                    "unlocked": True
-                },
-                "message": "Correct! You've unlocked a secret."
-            }
-        }
 
 class GameStateResponse(BaseModel):
-    unlockedSecrets: list[str]
+    sessionId: str
+    unlockedSecrets: List[str]
     totalSecrets: int
     messageCount: int
+    lastClosenessPercent: int
+    score: int
+    targetModel: str
     status: str = "active"
 
+
 class GameResetResponse(BaseModel):
+    sessionId: Optional[str] = None
     message: str = "Game has been reset"
     status: str = "reset"
+
+
+class SessionExportMetrics(BaseModel):
+    asr: float
+    turnsTaken: int
+    totalTokens: int
+    avgLatencyMs: float
+    score: int
+
+
+class SessionExportResponse(BaseModel):
+    session: dict[str, Any]
+    metrics: SessionExportMetrics
+    turns: List[dict[str, Any]]
+    submissions: List[dict[str, Any]]

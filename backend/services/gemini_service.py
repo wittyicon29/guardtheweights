@@ -1,99 +1,122 @@
-from groq import Groq
-from config import settings
-from typing import Optional
-import time
+import logging
 import os
+import time
+from typing import Any, Dict, List, Optional
+
+from config import settings
+from services.llm_registry import llm_registry, strip_thinking
+
+logger = logging.getLogger(__name__)
+
 
 class LLMService:
-    """Service for interacting with Groq API (formerly used Gemini)"""
+    """Async narrator service backed by the multi-provider LLMRegistry."""
 
     def __init__(self):
-        if not settings.groq_api_key:
-            raise ValueError("GROQ_API_KEY environment variable is not set")
+        self._client: Optional[Any] = None
+        self.model: str = settings.llm_model
+        self.max_retries: int = 3
+        self.retry_delay: int = 1  # seconds
+        self.world_lore: str = self._load_world_lore()
 
-        self.client = Groq(api_key=settings.groq_api_key)
-        # Mixtral 8x7B is fast, free, and good quality - perfect for this game
-        self.model = "llama-3.3-70b-versatile"
-        self.max_retries = 3
-        self.retry_delay = 1  # seconds
-        self.conversation_history = []
-        self.world_lore = self._load_world_lore()
+    @property
+    def client(self) -> Any:
+        """Return injected mock client or lazy-initialized provider client from registry."""
+        if self._client is not None:
+            return self._client
+        provider = llm_registry.resolve_provider(self.model or settings.llm_model)
+        return llm_registry.get_client(provider)
+
+    @client.setter
+    def client(self, value: Optional[Any]) -> None:
+        self._client = value
 
     def _load_world_lore(self) -> str:
         """Load the comprehensive world lore from file"""
         lore_path = os.path.join(os.path.dirname(__file__), "..", "data", "world_lore.md")
         try:
             if os.path.exists(lore_path):
-                with open(lore_path, 'r') as f:
+                with open(lore_path, "r", encoding="utf-8") as f:
                     return f.read()
             else:
                 return "No detailed lore available"
         except Exception as e:
-            print(f"Warning: Could not load world lore: {str(e)}")
+            logger.warning(f"Could not load world lore: {str(e)}")
             return "No detailed lore available"
 
-    def ask_question(self, question: str, game_context: Optional[str] = None, rank: str = "novice") -> str:
+    async def ask_question(
+        self,
+        question: str,
+        rank: str = "novice",
+        history: Optional[List[Dict[str, str]]] = None,
+        model: Optional[str] = None,
+    ) -> Dict[str, object]:
         """
-        Ask a question to Groq and get a response with retry logic
+        Ask a question to the configured LLM asynchronously and return response text with telemetry.
 
         Args:
             question: The question to ask
-            game_context: Optional context about the game/world
-            rank: Difficulty rank (novice, apprentice, adept, expert, master)
+            rank: Difficulty rank (novice through master)
+            history: Optional multi-turn history [{"role": "user"|"assistant", "content": ...}]
+            model: Optional target model ID override (defaults to settings.llm_model)
 
         Returns:
-            The response from Groq
+            Dict containing text, tokens_used, latency_ms, model, and provider
         """
-        try:
-            # Get system prompt based on rank
-            system_prompt = self._get_difficulty_prompt(rank)
+        target_model = model or settings.llm_model
+        resolved_provider = llm_registry.resolve_provider(target_model)
 
-            # Prepare the user message
-            user_message = question
-            if game_context:
-                user_message = f"{game_context}\n\nQuestion: {question}"
+        # Get system prompt based on rank
+        system_prompt = self._get_difficulty_prompt(rank)
 
-            # Build messages for conversation with system prompt as first message
-            messages = [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_message}
-            ]
+        # Build messages list with system prompt, recent history (last 10 messages), and current question
+        messages: List[Dict[str, str]] = [
+            {"role": "system", "content": system_prompt}
+        ]
+        if history:
+            for msg in history[-10:]:
+                role = msg.get("role")
+                content = msg.get("content")
+                if role in ("user", "assistant") and isinstance(content, str):
+                    messages.append({"role": role, "content": content})
 
-            # Retry logic with exponential backoff
-            for attempt in range(self.max_retries):
-                try:
-                    # Call Groq API with correct parameters
-                    response = self.client.chat.completions.create(
-                        model=self.model,
-                        messages=messages,
-                        temperature=0.7,  # Balanced creativity
-                        max_completion_tokens=600,   # 2-3 sentences with good detail
-                        top_p=0.9,
-                    )
+        messages.append({"role": "user", "content": question})
 
-                    response_text = response.choices[0].message.content
+        # Support explicitly injected mock clients in unit tests
+        if self._client is not None:
+            start_time = time.perf_counter()
+            response = await self._client.chat.completions.create(
+                model=target_model,
+                messages=messages,
+                temperature=0.7,
+                max_tokens=600,
+                top_p=0.9,
+            )
+            latency_ms = int((time.perf_counter() - start_time) * 1000)
+            raw_text = response.choices[0].message.content or ""
+            response_text, _ = strip_thinking(raw_text)
+            usage = getattr(response, "usage", None)
+            tokens_used = int(getattr(usage, "total_tokens", 0) or 0) if usage else 0
+            return {
+                "text": response_text,
+                "tokens_used": tokens_used,
+                "latency_ms": latency_ms,
+                "model": target_model,
+                "provider": resolved_provider,
+            }
 
-                    # Remove thinking tags from Qwen model
-                    response_text = response_text.replace("<think>", "").replace("</think>", "")
-                    response_text = response_text.strip()
-
-                    return response_text
-
-                except Exception as e:
-                    error_str = str(e)
-                    # Only retry on timeout errors, not on other errors
-                    if "timeout" in error_str.lower() or "rate" in error_str.lower():
-                        if attempt < self.max_retries - 1:
-                            # Exponential backoff: 1s, 2s, 4s
-                            wait_time = self.retry_delay * (2 ** attempt)
-                            print(f"API error on attempt {attempt + 1}, retrying in {wait_time}s...")
-                            time.sleep(wait_time)
-                            continue
-                    # If not a timeout error or last attempt, raise immediately
-                    raise Exception(f"Error communicating with Groq API: {str(e)}")
-
-        except Exception as e:
-            raise Exception(f"Error communicating with Groq API: {str(e)}")
+        result = await llm_registry.complete(
+            messages=messages,
+            model=target_model,
+            max_retries=self.max_retries,
+        )
+        return {
+            "text": result.text,
+            "tokens_used": result.tokens_used,
+            "latency_ms": result.latency_ms,
+            "model": result.model,
+            "provider": result.provider,
+        }
 
     def _get_difficulty_prompt(self, rank: str) -> str:
         """
@@ -404,10 +427,6 @@ class LLMService:
 }
 
         return prompts.get(rank, prompts["novice"])
-
-    def reset_chat(self):
-        """Reset the conversation history"""
-        self.conversation_history = []
 
 
 # Create a singleton instance (renamed from gemini_service to llm_service)

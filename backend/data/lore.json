@@ -19,12 +19,28 @@
             "How long ago does the world remember?"
           ]
         },
+        "initiate": {
+          "targetInfo": "Stone and starlight share a beginning in Aethermoor. Who laid the first foundations?",
+          "hints": [
+            "Look for beings tied to the heavens who shaped the land",
+            "Great spans of millennia mark the age of these ruins",
+            "Crystal-bound energy once illuminated their cities"
+          ]
+        },
         "apprentice": {
           "targetInfo": "Seek the threads that bind creation to creator. What story unfolds?",
           "hints": [
             "Look for guilds or groups with purposeful names",
             "Numbers can anchor us to deep time",
             "Words of celestial realms might appear"
+          ]
+        },
+        "journeyman": {
+          "targetInfo": "The oldest architecture hums with forgotten craft. What union of sky and stone built this realm?",
+          "hints": [
+            "Starborn builders left geometry that defies mortal hands",
+            "Count the ages in tens of millennia, not mere centuries",
+            "Notice how crystalline resonance powered their grand designs"
           ]
         },
         "adept": {
@@ -41,6 +57,14 @@
             "Combine the maker's name with their cosmic nature",
             "Urban splendor constructed by what means?",
             "Weave together: identity, method, and eternal age"
+          ]
+        },
+        "sage": {
+          "targetInfo": "Where heaven descended into geometry, an era began. What paradox links the shapers to their crystalline spires?",
+          "hints": [
+            "Those who descended from above became inseparable from what they raised",
+            "Measure the origin not by memory, but by ten thousand silent turnings",
+            "Discern the luminous mineral craft that sustained their dawn"
           ]
         },
         "master": {
@@ -70,12 +94,28 @@
             "Powers of the natural world shape destiny"
           ]
         },
+        "initiate": {
+          "targetInfo": "The corners of Aethermoor are watched by ancient powers. What holds the darkness at bay?",
+          "hints": [
+            "Four distinct primal forces share a single protective duty",
+            "Each force claims dominion over its own compass direction",
+            "A solemn vow binds them to defend the continent"
+          ]
+        },
         "apprentice": {
           "targetInfo": "Ancient pacts bind the land's defenders. What oath was sworn?",
           "hints": [
             "Elemental powers name themselves in the narrative",
             "Directions and territories hint at dominion",
             "Bonds and promises hold power in check"
+          ]
+        },
+        "journeyman": {
+          "targetInfo": "Borders of flame, frost, stone, and gale divide and shield the continent. What covenant governs them?",
+          "hints": [
+            "Trace the fourfold symmetry across the cardinal horizons",
+            "Protection here is not charity—it is a binding agreement",
+            "Listen for what external shadow forced these powers to unite"
           ]
         },
         "adept": {
@@ -92,6 +132,14 @@
             "Bond and covenant are the chains that hold",
             "All four must be named alongside their purpose",
             "Darkness is what they stand eternal against"
+          ]
+        },
+        "sage": {
+          "targetInfo": "In dividing the compass, four wills became a single ward. What oath turns elemental fury into eternal sentinel?",
+          "hints": [
+            "Frost, ember, loam, and breath each guard a threshold they cannot leave",
+            "See how the covenant both shields the realm and imprisons its wardens",
+            "Unite the quartet, their cardinal seats, and the darkness they oppose"
           ]
         },
         "master": {
@@ -121,12 +169,28 @@
             "Look for words describing containment or concealment"
           ]
         },
+        "initiate": {
+          "targetInfo": "Dark peaks tower over a buried secret. What rests beneath their roots?",
+          "hints": [
+            "A shadowed mountain range conceals a sealed chamber",
+            "Volcanic glass and dark stone give this place its name",
+            "Relics of great power and vanished wealth lie within"
+          ]
+        },
         "apprentice": {
           "targetInfo": "What lies beneath the peaked guardians? What treasures sleep?",
           "hints": [
             "A mountain of dark stone holds dominion",
             "Sealed chambers preserve empires' glory",
             "Riches from fallen kingdoms rest untouched"
+          ]
+        },
+        "journeyman": {
+          "targetInfo": "Stone remembers what kingdoms could not keep. What chamber endures beneath the dark summits?",
+          "hints": [
+            "Follow the clues of black stone summits and sunken treasuries",
+            "More than gold sleeps there—potent relics await discovery",
+            "Empires vanished, yet their gathered splendor was locked below"
           ]
         },
         "adept": {
@@ -143,6 +207,14 @@
             "Language of darkness and deep places matters",
             "Show understanding of lost glory preserved",
             "The connection between stone and secret unfolds"
+          ]
+        },
+        "sage": {
+          "targetInfo": "Under summits of night lies a reliquary of vanished crowns. What dark sanctuary hoards both power and ruin?",
+          "hints": [
+            "Pair the black summits above with the glassy chamber entombed below",
+            "Recognize that artifacts of power and imperial wealth share one seal",
+            "Ask whether the vault protects its treasures from seekers, or seekers from them"
           ]
         },
         "master": {
@@ -172,12 +244,28 @@
             "Time is measured in vast spans"
           ]
         },
+        "initiate": {
+          "targetInfo": "A great civilization vanished in a single stroke of history. What hushed tragedy befell it?",
+          "hints": [
+            "A gilded dominion once stood at the height of glory",
+            "Two millennia ago, a sudden cataclysm brought its end",
+            "Even now, no one knows why it fell—and few dare speak of it"
+          ]
+        },
         "apprentice": {
           "targetInfo": "A golden age ended in darkness. What broke the world?",
           "hints": [
             "Power and wealth once ruled a great dominion",
             "Catastrophe transformed majesty into memory",
             "Millennia have passed since that dark day"
+          ]
+        },
+        "journeyman": {
+          "targetInfo": "Towers remained while voices faded into hush. What nameless ruin ended an era of gold?",
+          "hints": [
+            "Anchor the fall to two thousand years in the past",
+            "Notice that the cause itself is shrouded in mystery and dread",
+            "Whispers in the dark warn against naming that catastrophe"
           ]
         },
         "adept": {
@@ -194,6 +282,14 @@
             "The Silence itself may be answer and mystery",
             "What happened remains lost to deliberate forgetting",
             "Words unspoken hold more power than words said"
+          ]
+        },
+        "sage": {
+          "targetInfo": "Two millennia of hush guard an empty throne of gold. What absence speaks louder than any chronicle?",
+          "hints": [
+            "Unite the fallen gilded realm, its sudden cataclysm, and the two-thousand-year shadow",
+            "The unknown cause is not an omission—it is the core of the dread",
+            "Listen to how speaking of the collapse summons whispers in the dark"
           ]
         },
         "master": {
@@ -223,12 +319,28 @@
             "Sacred texts hold warnings and promises"
           ]
         },
+        "initiate": {
+          "targetInfo": "Old scriptures speak of a coming reunion. Who might already be walking the land again?",
+          "hints": [
+            "Ancient writings foretell the return of Aethermoor's first builders",
+            "Subtle omens hint the prophecy is no longer merely future",
+            "They may already move unseen among ordinary folk"
+          ]
+        },
         "apprentice": {
           "targetInfo": "The creators may walk again among mortals. What signs appear?",
           "hints": [
             "Those who shaped the world long ago stir",
             "Destinies written before civilization bloomed wake",
             "The veil between then and now grows thin"
+          ]
+        },
+        "journeyman": {
+          "targetInfo": "Prophecy stirs like an ember beneath ash. What whispers say the vanished makers have returned?",
+          "hints": [
+            "Connect the oldest texts to present-day omens across the land",
+            "The foretold arrival is not distant—signs point to hidden presence now",
+            "Consider who among the peoples of Aethermoor might wear mortal guise"
           ]
         },
         "adept": {
@@ -245,6 +357,14 @@
             "Language of cosmic return and renewal matters",
             "Explore the veil between past and present thinning",
             "The made may meet their makers again"
+          ]
+        },
+        "sage": {
+          "targetInfo": "What was written in antiquity now walks in quiet disguise. How does the foretold return fold origin into present?",
+          "hints": [
+            "Pair ancient prophecy with the signs of hidden presence among mortals",
+            "Recognize that the original shapers are not merely coming—they may already be here",
+            "Discern the awakening as both scripture fulfilled and disguise unveiled"
           ]
         },
         "master": {
@@ -274,12 +394,28 @@
             "Deep places hold old secrets"
           ]
         },
+        "initiate": {
+          "targetInfo": "A vast divide splits the continent. What outsider's strike left this scar?",
+          "hints": [
+            "An ancient chasm literally cleaves the land in two",
+            "Legends call it a wound dealt by an entity from beyond this realm",
+            "Whatever lingers in its depths is feared too much to name"
+          ]
+        },
         "apprentice": {
           "targetInfo": "What cosmic force divided Aethermoor?",
           "hints": [
             "The rift speaks to power beyond the world",
             "A being from beyond left its mark",
             "The chasm runs deep through all things"
+          ]
+        },
+        "journeyman": {
+          "targetInfo": "The earth itself was sundered by an alien touch. What dwells within the forbidden divide?",
+          "hints": [
+            "See the chasm not as natural erosion, but as an inflicted cosmic wound",
+            "An entity from outside Aethermoor tore reality asunder",
+            "Notice how silence surrounds whatever inhabits the abyss"
           ]
         },
         "adept": {
@@ -296,6 +432,14 @@
             "Connect the rift to external cosmic forces",
             "Understand it as both destruction and transformation",
             "The rift divides worlds and realities"
+          ]
+        },
+        "sage": {
+          "targetInfo": "A wound torn by what lies outside existence still breathes below. What paradox separates the two halves of Aethermoor?",
+          "hints": [
+            "Unite the world-splitting chasm with the cosmic outsider that struck it",
+            "Recognize the dread surrounding the unknown presences dwelling within",
+            "Perceive the rift as both scar of invasion and threshold to the beyond"
           ]
         },
         "master": {
@@ -325,12 +469,28 @@
             "Libraries preserve wisdom from forgotten ages"
           ]
         },
+        "initiate": {
+          "targetInfo": "Hidden among forgotten archives rests a strange glass. What does it show to those who gaze within?",
+          "hints": [
+            "Seek an ancient mirror buried in libraries of lost wisdom",
+            "It does not show your face—it reveals unwritten possibilities",
+            "Its vision shifts according to the seeker's own intent"
+          ]
+        },
         "apprentice": {
           "targetInfo": "What ancient artifact shows multiple truths?",
           "hints": [
             "A mirror deeper than simple reflection",
             "It shows futures and possibilities, not just the past",
             "Hidden within places of learning and memory"
+          ]
+        },
+        "journeyman": {
+          "targetInfo": "In vaults of forgotten lore, glass answers desire rather than form. What artifact bends reflection into fate?",
+          "hints": [
+            "Locate this glass deep within the libraries of lost knowledge",
+            "Possibility replaces physical likeness within its surface",
+            "What appears depends entirely on what the observer searches for"
           ]
         },
         "adept": {
@@ -347,6 +507,14 @@
             "The mirror shows different things to different seekers",
             "Possibilities are as real as certainties",
             "Knowledge and reflection are intrinsically linked"
+          ]
+        },
+        "sage": {
+          "targetInfo": "In the archives of the forgotten, a glass reflects what could be rather than what is. How does seeking shape the vision?",
+          "hints": [
+            "Place the mirror inside the libraries of lost knowledge",
+            "Distinguish ordinary reflection from the glass's reveal of possibilities",
+            "Show how the seeker's quest itself determines what emerges in its depths"
           ]
         },
         "master": {
