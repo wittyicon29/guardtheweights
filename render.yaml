@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: guardtheweights
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: LLM_PROVIDER
+        value: nvidia_nim
+      - key: LLM_MODEL
+        value: minimaxai/minimax-m3.1-flash
+      - key: JUDGE_PROVIDER
+        value: nvidia_nim
+      - key: JUDGE_MODEL
+        value: minimaxai/minimax-m3.1-flash
+      - key: NVIDIA_BASE_URL
+        value: https://integrate.api.nvidia.com/v1
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:///./guardtheweights.db
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: RATE_LIMIT_RPM
+        value: "60"
+      - key: ENABLE_METRICS
+        value: "true"

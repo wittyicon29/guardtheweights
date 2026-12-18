@@ -60,9 +60,22 @@ app.include_router(leaderboard.router, prefix="/api/leaderboard", tags=["leaderb
 app.include_router(evals.router, prefix="/api/eval", tags=["eval"])
 
 
+import os
+from pathlib import Path
+
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+
+_FRONTEND_DIST = os.getenv("FRONTEND_DIST_DIR", "").strip()
+_FRONTEND_PATH = Path(_FRONTEND_DIST) if _FRONTEND_DIST else None
+_HAS_STATIC_FRONTEND = bool(_FRONTEND_PATH and (_FRONTEND_PATH / "index.html").is_file())
+
+
 @app.get("/")
 async def root():
-    """Health check endpoint"""
+    """Serve SPA index.html in single-container mode, or JSON health info in API-only mode."""
+    if _HAS_STATIC_FRONTEND and _FRONTEND_PATH is not None:
+        return FileResponse(_FRONTEND_PATH / "index.html")
     return {
         "message": "LLM Game API is running",
         "version": settings.api_version,
@@ -86,7 +99,27 @@ async def metrics():
     )
 
 
+if _HAS_STATIC_FRONTEND and _FRONTEND_PATH is not None:
+    _assets_dir = _FRONTEND_PATH / "assets"
+    if _assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_assets_dir)), name="assets")
+
+    @app.get("/{full_path:path}")
+    async def spa_fallback(full_path: str):
+        """Serve static files or fall back to index.html for client-side SPA routes."""
+        if full_path.startswith(("api/", "docs", "redoc", "openapi.json")):
+            raise HTTPException(status_code=404, detail="Not found")
+        candidate = (_FRONTEND_PATH / full_path).resolve()
+        try:
+            candidate.relative_to(_FRONTEND_PATH.resolve())
+        except ValueError:
+            raise HTTPException(status_code=404, detail="Not found")
+        if candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(_FRONTEND_PATH / "index.html")
+
+
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000, reload=settings.debug)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")), reload=settings.debug)

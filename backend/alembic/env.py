@@ -15,7 +15,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from config import settings  # noqa: E402
-from db.database import Base  # noqa: E402
+from db.database import Base, _normalize_database_url  # noqa: E402
 import db.models  # noqa: F401, E402
 
 # This is the Alembic Config object, which provides access to values within alembic.ini.
@@ -26,7 +26,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 # Dynamically resolve database URL from DATABASE_URL env var or config.settings
-database_url = os.environ.get("DATABASE_URL") or settings.database_url
+database_url = _normalize_database_url(os.environ.get("DATABASE_URL") or settings.database_url)
 config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 # Target metadata for autogenerate support
