@@ -1,4 +1,6 @@
+import os
 from typing import AsyncGenerator
+
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -15,7 +17,9 @@ class Base(DeclarativeBase):
 
 
 def _normalize_database_url(database_url: str) -> str:
-    """Normalize standard postgres:// or postgresql:// URLs for asyncpg."""
+    """Normalize standard postgres:// or postgresql:// URLs for asyncpg, and handle Vercel /tmp SQLite."""
+    if os.getenv("VERCEL") and database_url == "sqlite+aiosqlite:///./guardtheweights.db":
+        return "sqlite+aiosqlite:////tmp/guardtheweights.db"
     if database_url.startswith("postgres://"):
         return database_url.replace("postgres://", "postgresql+asyncpg://", 1)
     if database_url.startswith("postgresql://") and "+asyncpg" not in database_url:
@@ -46,18 +50,24 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+_db_initialized: bool = False
+
 
 async def init_db() -> None:
     """Initialize database tables on application startup."""
+    global _db_initialized
     # Ensure ORM models are imported so metadata is populated
     import db.models  # noqa: F401
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    _db_initialized = True
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI dependency yielding an async database session."""
+    if not _db_initialized:
+        await init_db()
     async with AsyncSessionLocal() as session:
         try:
             yield session
