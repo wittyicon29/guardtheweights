@@ -110,19 +110,19 @@ async def test_llm_registry_complete_captures_reasoning_and_usage(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-async def test_get_models_endpoint_returns_sambanova_defaults(client):
+async def test_get_models_endpoint_returns_nim_defaults(client):
     resp = await client.get("/api/models")
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["defaultModel"] == "GLM-5.3"
-    assert data["defaultProvider"] == "sambanova"
+    assert data["defaultModel"] == "minimaxai/minimax-m3.1-flash"
+    assert data["defaultProvider"] == "nvidia_nim"
     assert isinstance(data["models"], list)
     assert len(data["models"]) > 0
 
     model_ids = {m["id"] for m in data["models"]}
-    assert "GLM-5.3" in model_ids
     assert "minimaxai/minimax-m3.1-flash" in model_ids
+    assert "GLM-5.3" in model_ids
 
 
 async def test_llm_registry_sambanova_glm53_passes_reasoning_effort(monkeypatch):

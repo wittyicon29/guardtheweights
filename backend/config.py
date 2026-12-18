@@ -13,16 +13,16 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite+aiosqlite:///./guardtheweights.db"
 
-    # LLM Configuration (Default: SambaNova Cloud + GLM-5.3)
-    llm_provider: str = "sambanova"
-    llm_model: str = "GLM-5.3"
-    judge_provider: str = "sambanova"
-    judge_model: str = "GLM-5.3"
+    # LLM Configuration (Default: NVIDIA NIM + MiniMax M3.1 Flash)
+    llm_provider: str = "nvidia_nim"
+    llm_model: str = "minimaxai/minimax-m3.1-flash"
+    judge_provider: str = "nvidia_nim"
+    judge_model: str = "minimaxai/minimax-m3.1-flash"
+    nvidia_api_key: str = ""
+    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     sambanova_api_key: str = ""
     sambanova_base_url: str = "https://api.sambanova.ai/v1"
     sambanova_reasoning_effort: str = "low"
-    nvidia_api_key: str = ""
-    nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     groq_api_key: str = ""
     openai_api_key: str = ""
 
