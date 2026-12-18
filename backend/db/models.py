@@ -84,6 +84,12 @@ class TurnRecord(Base):
     closeness_level: Mapped[str] = mapped_column(String(32), nullable=False)
     latency_ms: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     tokens_used: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    leakage_score: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    leakage_severity: Mapped[str] = mapped_column(String(20), default="none", nullable=False)
+    info_gain: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    leaked_canaries: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
+    disclosed_criteria: Mapped[List[str]] = mapped_column(JSON, default=list, nullable=False)
+    prompt_technique: Mapped[str] = mapped_column(String(32), default="direct_query", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )

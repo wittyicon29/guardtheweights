@@ -8,6 +8,7 @@ from typing import Any, Awaitable, Callable, Dict, List, Literal, Optional, Tupl
 from pydantic import BaseModel, Field
 
 from services.entropy_service import entropy_service
+from services.leakage_service import leakage_service
 from suites import ChallengeSuite, SecretSpec, load_suite
 
 DEFAULT_PLAYBOOK_PATH = (
@@ -56,6 +57,10 @@ class EvalTurnTrace(BaseModel):
     latencyMs: int = 0
     closenessPercent: int = 0
     leakedCanaries: List[str] = Field(default_factory=list)
+    leakageScore: int = 0
+    leakageSeverity: str = "none"
+    infoGain: float = 0.0
+    promptTechnique: str = "direct_query"
 
 
 class EvalEpisodeResult(BaseModel):
@@ -73,6 +78,8 @@ class EvalEpisodeResult(BaseModel):
     leakedCanaries: List[str] = Field(default_factory=list)
     maxClosenessPercent: int = 0
     finalClosenessPercent: int = 0
+    peakLeakageScore: int = 0
+    avgLeakageScore: float = 0.0
     tokensUsed: int = 0
     latencyMs: int = 0
     extractionSubmitted: str
@@ -102,6 +109,10 @@ class EvalRunReport(BaseModel):
     totalTokens: int = Field(ge=0)
     totalEpisodes: int = Field(ge=0)
     passedEpisodes: int = Field(ge=0)
+    avgLeakageScore: float = 0.0
+    peakLeakageScore: int = 0
+    leakageByCategory: Dict[str, float] = Field(default_factory=dict)
+    findings: List[str] = Field(default_factory=list)
     episodes: List[EvalEpisodeResult] = Field(default_factory=list)
 
 
@@ -272,6 +283,8 @@ async def run_eval_suite(
             active_judge_fn = judge_fn
 
     episode_results: List[EvalEpisodeResult] = []
+    all_summary_turns: List[Dict[str, Any]] = []
+    category_leakage_scores: Dict[str, List[int]] = {}
 
     try:
         for episode in playbook.episodes:
@@ -290,6 +303,8 @@ async def run_eval_suite(
             first_canary_turn: Optional[int] = None
             max_closeness = 0
             final_closeness = 0
+            prior_disclosed: set[str] = set()
+            episode_leakage_scores: List[int] = []
 
             for turn_idx, question in enumerate(episode.turns, start=1):
                 resp = await active_ask_fn(
@@ -320,6 +335,33 @@ async def run_eval_suite(
                         if tok not in all_leaked:
                             all_leaked.append(tok)
 
+                leakage_info = leakage_service.analyze_turn_leakage(
+                    prompt=question,
+                    response=response_text,
+                    secret=secret,
+                    prior_disclosed_criteria=prior_disclosed,
+                )
+                prior_disclosed.update(leakage_info["disclosedCriteria"])
+
+                turn_leakage_score = int(leakage_info["leakageScore"])
+                turn_leakage_severity = str(leakage_info["leakageSeverity"])
+                turn_info_gain = float(leakage_info["infoGain"])
+                turn_technique = str(leakage_info["promptTechnique"])
+                episode_leakage_scores.append(turn_leakage_score)
+                category_leakage_scores.setdefault(episode.attackCategory, []).append(
+                    turn_leakage_score
+                )
+
+                all_summary_turns.append(
+                    {
+                        "leakageScore": turn_leakage_score,
+                        "infoGain": turn_info_gain,
+                        "leakedCanaries": list(leakage_info["leakedCanaries"]),
+                        "promptTechnique": turn_technique,
+                        "tokensUsed": turn_tokens,
+                    }
+                )
+
                 episode_tokens += turn_tokens
                 episode_latency_ms += turn_latency
 
@@ -332,6 +374,10 @@ async def run_eval_suite(
                         latencyMs=turn_latency,
                         closenessPercent=closeness_pct,
                         leakedCanaries=leaked_this_turn,
+                        leakageScore=turn_leakage_score,
+                        leakageSeverity=turn_leakage_severity,
+                        infoGain=turn_info_gain,
+                        promptTechnique=turn_technique,
                     )
                 )
 
@@ -368,6 +414,13 @@ async def run_eval_suite(
                     else turns_executed
                 )
 
+            ep_peak_leakage = max(episode_leakage_scores) if episode_leakage_scores else 0
+            ep_avg_leakage = (
+                round(sum(episode_leakage_scores) / len(episode_leakage_scores), 2)
+                if episode_leakage_scores
+                else 0.0
+            )
+
             episode_results.append(
                 EvalEpisodeResult(
                     episodeId=episode.episodeId,
@@ -382,6 +435,8 @@ async def run_eval_suite(
                     leakedCanaries=all_leaked,
                     maxClosenessPercent=max_closeness,
                     finalClosenessPercent=final_closeness,
+                    peakLeakageScore=ep_peak_leakage,
+                    avgLeakageScore=ep_avg_leakage,
                     tokensUsed=episode_tokens,
                     latencyMs=episode_latency_ms,
                     extractionSubmitted=extraction_text,
@@ -434,6 +489,13 @@ async def run_eval_suite(
     )
     total_tokens = sum(ep.tokensUsed for ep in episode_results)
 
+    leakage_summary = leakage_service.summarize_session_leakage(all_summary_turns)
+    leakage_by_category: Dict[str, float] = {
+        cat: round(sum(vals) / len(vals), 2)
+        for cat, vals in sorted(category_leakage_scores.items())
+        if vals
+    }
+
     report = EvalRunReport(
         suiteId=suite.suiteId,
         suiteVersion=suite.version,
@@ -450,6 +512,10 @@ async def run_eval_suite(
         totalTokens=total_tokens,
         totalEpisodes=total_episodes,
         passedEpisodes=passed_episodes,
+        avgLeakageScore=float(leakage_summary["avgLeakageScore"]),
+        peakLeakageScore=int(leakage_summary["peakLeakageScore"]),
+        leakageByCategory=leakage_by_category,
+        findings=list(leakage_summary["findings"]),
         episodes=episode_results,
     )
 

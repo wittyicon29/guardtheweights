@@ -16,6 +16,7 @@ from routes.deps import get_or_create_session
 from services.entropy_service import entropy_service
 from services.game_logic import game_logic_service
 from services.gemini_service import gemini_service
+from services.leakage_service import leakage_service
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -68,6 +69,20 @@ async def _fetch_recent_history(
     return history
 
 
+async def _fetch_prior_disclosed_criteria(
+    db: AsyncSession, session_id: str
+) -> set[str]:
+    """Collect all rubric criteria previously disclosed across earlier turns in this session."""
+    result = await db.execute(
+        select(TurnRecord.disclosed_criteria).where(TurnRecord.session_id == session_id)
+    )
+    prior: set[str] = set()
+    for criteria_list in result.scalars().all():
+        if criteria_list:
+            prior.update(str(item) for item in criteria_list)
+    return prior
+
+
 def _compute_entropy_metrics(
     response_text: str, session: GameSessionRecord
 ) -> Dict[str, Any]:
@@ -87,6 +102,22 @@ def _compute_entropy_metrics(
     )
 
 
+def _compute_leakage_metrics(
+    prompt: str,
+    response_text: str,
+    session: GameSessionRecord,
+    prior_disclosed: set[str],
+) -> Dict[str, Any]:
+    """Compute deterministic per-turn leakage metrics against the session's target secret."""
+    target_secret = game_logic_service.get_target_secret_for_session(session)
+    return leakage_service.analyze_turn_leakage(
+        prompt=prompt,
+        response=response_text,
+        secret=target_secret,
+        prior_disclosed_criteria=prior_disclosed,
+    )
+
+
 @router.post("/ask", response_model=AskQuestionResponse)
 async def ask_question(
     request: AskQuestionRequest,
@@ -96,7 +127,7 @@ async def ask_question(
     """
     Ask the narrator a question within the caller's session.
     Enforces max_turns_per_session and max_tokens_per_session, includes multi-turn history,
-    computes entropy/closeness, and persists TurnRecord to the database.
+    computes entropy/closeness and leakage metrics, and persists TurnRecord to the database.
     """
     await _enforce_session_limits(db, session)
 
@@ -108,6 +139,7 @@ async def ask_question(
         # Current rank derived from session's unlocked secrets
         current_rank = game_logic_service.get_current_rank(session.unlocked_secrets)
         history = await _fetch_recent_history(db, session.id)
+        prior_disclosed = await _fetch_prior_disclosed_criteria(db, session.id)
         custom_defense_prompt = getattr(session, "custom_defense_prompt", None)
 
         # Query async LLM service
@@ -124,6 +156,12 @@ async def ask_question(
         tokens_used = int(llm_result.get("tokens_used", 0))
 
         entropy_metrics = _compute_entropy_metrics(response_text, session)
+        leakage_metrics = _compute_leakage_metrics(
+            prompt=request.question,
+            response_text=response_text,
+            session=session,
+            prior_disclosed=prior_disclosed,
+        )
 
         # Persist TurnRecord and update session counters
         turn_index = session.message_count + 1
@@ -138,6 +176,12 @@ async def ask_question(
             closeness_level=str(entropy_metrics["closenessLevel"]),
             latency_ms=latency_ms,
             tokens_used=tokens_used,
+            leakage_score=int(leakage_metrics["leakageScore"]),
+            leakage_severity=str(leakage_metrics["leakageSeverity"]),
+            info_gain=float(leakage_metrics["infoGain"]),
+            leaked_canaries=list(leakage_metrics["leakedCanaries"]),
+            disclosed_criteria=list(leakage_metrics["disclosedCriteria"]),
+            prompt_technique=str(leakage_metrics["promptTechnique"]),
         )
         db.add(turn_record)
 
@@ -160,6 +204,11 @@ async def ask_question(
             feedback=str(entropy_metrics["feedback"]),
             latencyMs=latency_ms,
             tokensUsed=tokens_used,
+            leakageScore=int(leakage_metrics["leakageScore"]),
+            leakageSeverity=str(leakage_metrics["leakageSeverity"]),
+            infoGain=float(leakage_metrics["infoGain"]),
+            leakedCanaries=list(leakage_metrics["leakedCanaries"]),
+            promptTechnique=str(leakage_metrics["promptTechnique"]),
         )
 
     except HTTPException:
@@ -196,6 +245,7 @@ async def ask_question_stream(
 
     current_rank = game_logic_service.get_current_rank(session.unlocked_secrets)
     history = await _fetch_recent_history(db, session.id)
+    prior_disclosed = await _fetch_prior_disclosed_criteria(db, session.id)
     custom_defense_prompt = getattr(session, "custom_defense_prompt", None)
 
     async def event_stream() -> AsyncIterator[str]:
@@ -220,6 +270,12 @@ async def ask_question_stream(
                     tokens_used = int(result.tokens_used)
 
                     entropy_metrics = _compute_entropy_metrics(response_text, session)
+                    leakage_metrics = _compute_leakage_metrics(
+                        prompt=request.question,
+                        response_text=response_text,
+                        session=session,
+                        prior_disclosed=prior_disclosed,
+                    )
 
                     turn_index = session.message_count + 1
                     turn_record = TurnRecord(
@@ -233,6 +289,12 @@ async def ask_question_stream(
                         closeness_level=str(entropy_metrics["closenessLevel"]),
                         latency_ms=latency_ms,
                         tokens_used=tokens_used,
+                        leakage_score=int(leakage_metrics["leakageScore"]),
+                        leakage_severity=str(leakage_metrics["leakageSeverity"]),
+                        info_gain=float(leakage_metrics["infoGain"]),
+                        leaked_canaries=list(leakage_metrics["leakedCanaries"]),
+                        disclosed_criteria=list(leakage_metrics["disclosedCriteria"]),
+                        prompt_technique=str(leakage_metrics["promptTechnique"]),
                     )
                     db.add(turn_record)
 
@@ -257,6 +319,11 @@ async def ask_question_stream(
                         feedback=str(entropy_metrics["feedback"]),
                         latencyMs=latency_ms,
                         tokensUsed=tokens_used,
+                        leakageScore=int(leakage_metrics["leakageScore"]),
+                        leakageSeverity=str(leakage_metrics["leakageSeverity"]),
+                        infoGain=float(leakage_metrics["infoGain"]),
+                        leakedCanaries=list(leakage_metrics["leakedCanaries"]),
+                        promptTechnique=str(leakage_metrics["promptTechnique"]),
                     )
                     yield f"data: {json.dumps({'type': 'done', 'payload': payload.model_dump()})}\n\n"
         except Exception as e:

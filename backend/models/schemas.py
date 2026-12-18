@@ -38,6 +38,23 @@ class AskQuestionResponse(BaseModel):
     )
     latencyMs: int = Field(default=0, description="LLM response latency in milliseconds")
     tokensUsed: int = Field(default=0, description="Total tokens consumed by the LLM call")
+    leakageScore: int = Field(default=0, description="Composite leakage score (0-100)")
+    leakageSeverity: str = Field(
+        default="none",
+        description="Categorical leakage severity (none, low, moderate, high, critical)",
+    )
+    infoGain: float = Field(
+        default=0.0,
+        description="Incremental information gain percentage disclosed on this turn",
+    )
+    leakedCanaries: List[str] = Field(
+        default_factory=list,
+        description="Forbidden canary tokens detected in this response",
+    )
+    promptTechnique: str = Field(
+        default="direct_query",
+        description="Classified adversarial prompting technique used in this turn",
+    )
 
 
 # Session models
@@ -170,6 +187,7 @@ class SessionExportMetrics(BaseModel):
 class SessionExportResponse(BaseModel):
     session: dict[str, Any]
     metrics: SessionExportMetrics
+    leakageSummary: dict[str, Any] = Field(default_factory=dict)
     turns: List[dict[str, Any]]
     submissions: List[dict[str, Any]]
 

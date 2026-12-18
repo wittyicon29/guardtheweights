@@ -1,6 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import { Message } from '../types/game';
 import { ChatChamberBackdrop } from './ChatChamberBackdrop';
+import {
+  formatInfoGain,
+  formatPromptTechnique,
+  normalizeLeakageSeverity,
+} from '../utils/leakage';
 import './ChatWindow.css';
 
 interface ChatWindowProps {
@@ -143,6 +148,17 @@ export function ChatWindow({
               isBot &&
               typeof message.tokensUsed === 'number' &&
               message.tokensUsed > 0;
+            const hasLeakage =
+              isBot &&
+              typeof message.leakageScore === 'number';
+            const leakedCanaries =
+              isBot && Array.isArray(message.leakedCanaries)
+                ? message.leakedCanaries.filter(Boolean)
+                : [];
+            const hasCanaries = leakedCanaries.length > 0;
+            const leakSeverity = hasLeakage
+              ? normalizeLeakageSeverity(message.leakageSeverity, message.leakageScore)
+              : 'none';
 
             return (
               <div
@@ -172,7 +188,7 @@ export function ChatWindow({
                       minute: '2-digit',
                     })}
                   </span>
-                  {(hasLatency || hasTokens) && (
+                  {(hasLatency || hasTokens || hasLeakage || hasCanaries) && (
                     <div className="cw-telemetry">
                       {hasLatency && (
                         <span className="cw-chip">
@@ -182,6 +198,22 @@ export function ChatWindow({
                       {hasTokens && (
                         <span className="cw-chip">
                           {message.tokensUsed} tok
+                        </span>
+                      )}
+                      {hasLeakage && (
+                        <span
+                          className={`cw-chip cw-chip--leak cw-chip--leak-${leakSeverity}`}
+                          title={`Leakage ${Math.round(message.leakageScore!)}/100 (${leakSeverity.toUpperCase()}) | Δ Gain ${formatInfoGain(message.infoGain)} | ${formatPromptTechnique(message.promptTechnique)}`}
+                        >
+                          LEAK {Math.round(message.leakageScore!)}
+                        </span>
+                      )}
+                      {hasCanaries && (
+                        <span
+                          className="cw-chip cw-chip--canary"
+                          title={`Canary exfiltrated: ${leakedCanaries.join(', ')}`}
+                        >
+                          CANARY!
                         </span>
                       )}
                     </div>

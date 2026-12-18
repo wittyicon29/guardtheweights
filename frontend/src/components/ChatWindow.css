@@ -299,6 +299,49 @@
   line-height: 1.2;
 }
 
+.chat-window .cw-chip--leak {
+  font-family: var(--font-body, 'JetBrains Mono', ui-monospace, monospace);
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.chat-window .cw-chip--leak-none {
+  color: var(--text-muted, #6c8299);
+  border-color: var(--border-pixel, #2f435a);
+}
+
+.chat-window .cw-chip--leak-low {
+  color: var(--cyan, #4dd0e1);
+  border-color: var(--cyan-dark, #1d7d8a);
+  background: var(--cyan-bg, rgba(77, 208, 225, 0.14));
+}
+
+.chat-window .cw-chip--leak-moderate {
+  color: var(--gold, #f5b942);
+  border-color: var(--gold-dark, #a67214);
+  background: var(--gold-bg, rgba(245, 185, 66, 0.14));
+}
+
+.chat-window .cw-chip--leak-high {
+  color: #ff8a65;
+  border-color: var(--crimson-dark, #992626);
+  background: var(--crimson-bg, rgba(239, 83, 80, 0.15));
+}
+
+.chat-window .cw-chip--leak-critical {
+  color: var(--crimson, #ef5350);
+  border-color: var(--crimson, #ef5350);
+  background: rgba(239, 83, 80, 0.22);
+}
+
+.chat-window .cw-chip--canary {
+  color: #ffd6d5;
+  background: rgba(239, 83, 80, 0.28);
+  border-color: var(--crimson, #ef5350);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
 /* Loading state: 3 chunky pixel blocks in stepped bounce */
 .chat-window .cw-loading {
   display: inline-flex;

@@ -293,6 +293,11 @@ export function GamePage() {
                   feedback: response.feedback,
                   latencyMs: response.latencyMs,
                   tokensUsed: response.tokensUsed,
+                  leakageScore: response.leakageScore,
+                  leakageSeverity: response.leakageSeverity,
+                  infoGain: response.infoGain,
+                  leakedCanaries: response.leakedCanaries,
+                  promptTechnique: response.promptTechnique,
                 }
               : m
           )
@@ -305,6 +310,11 @@ export function GamePage() {
           feedback: response.feedback,
           latencyMs: response.latencyMs,
           tokensUsed: response.tokensUsed,
+          leakageScore: response.leakageScore,
+          leakageSeverity: response.leakageSeverity,
+          infoGain: response.infoGain,
+          leakedCanaries: response.leakedCanaries,
+          promptTechnique: response.promptTechnique,
         });
       }
 

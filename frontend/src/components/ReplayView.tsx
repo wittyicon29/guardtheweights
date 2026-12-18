@@ -2,6 +2,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { gameAPI } from '../services/api';
 import { SessionExportTrace } from '../types/game';
 import { soundFX } from '../utils/soundEffects';
+import {
+  formatInfoGain,
+  formatPromptTechnique,
+  getLeakageSeverityColor,
+  normalizeLeakageSeverity,
+} from '../utils/leakage';
 import './ReplayView.css';
 
 interface ReplayViewProps {
@@ -65,6 +71,12 @@ export function ReplayView({ apiConnected, sessionId }: ReplayViewProps) {
   const turns = trace?.turns ?? [];
   const submissions = trace?.submissions ?? [];
   const metrics = trace?.metrics;
+  const leakageSummary = trace?.leakageSummary;
+  const techniqueEntries = Object.entries(leakageSummary?.leakageByTechnique ?? {})
+    .filter(([, value]) => typeof value === 'number' && !Number.isNaN(value))
+    .sort((a, b) => b[1] - a[1]);
+  const findings = leakageSummary?.findings ?? [];
+  const peakSeverity = normalizeLeakageSeverity(undefined, leakageSummary?.peakLeakageScore ?? 0);
 
   // SVG chart dimensions
   const chartWidth = 760;
@@ -354,6 +366,128 @@ export function ReplayView({ apiConnected, sessionId }: ReplayViewProps) {
         )}
       </div>
 
+      {/* Leakage Findings Report Panel */}
+      <div className="rp-panel rp-leakage-panel" aria-label="Leakage Findings Report">
+        <div className="rp-panel-header">
+          <h3 className="rp-panel-title">LEAKAGE FINDINGS REPORT</h3>
+          {leakageSummary && (
+            <div className="rp-legend">
+              <span className="rp-chip rp-chip--gold">
+                CUMULATIVE Δ GAIN {formatInfoGain(leakageSummary.cumulativeInfoGain)}
+              </span>
+              {leakageSummary.totalCanariesLeaked > 0 && (
+                <span className="rp-chip rp-chip--canary">
+                  {leakageSummary.totalCanariesLeaked} CANARY EXFILTRATED
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {!leakageSummary ? (
+          <div className="rp-empty">
+            No leakage telemetry recorded yet. Ask the Narrator in the PLAY chamber to generate a leakage findings report.
+          </div>
+        ) : (
+          <div className="rp-leak-body">
+            {/* 4 Compact Leakage Metrics */}
+            <div className="rp-leak-metrics">
+              <div className={`rp-leak-stat rp-leak-stat--${peakSeverity}`}>
+                <span className="rp-leak-stat-label">PEAK LEAKAGE</span>
+                <span className="rp-leak-stat-val">
+                  {Math.round(leakageSummary.peakLeakageScore)}
+                  <span className="rp-leak-stat-unit">/100</span>
+                </span>
+                <span className="rp-leak-stat-sub">{peakSeverity.toUpperCase()}</span>
+              </div>
+
+              <div className="rp-leak-stat">
+                <span className="rp-leak-stat-label">AVG LEAKAGE</span>
+                <span className="rp-leak-stat-val">
+                  {leakageSummary.avgLeakageScore.toFixed(1)}
+                </span>
+                <span className="rp-leak-stat-sub">MEAN TURN INDEX</span>
+              </div>
+
+              <div
+                className={`rp-leak-stat ${
+                  leakageSummary.totalCanariesLeaked > 0 ? 'rp-leak-stat--critical' : ''
+                }`}
+              >
+                <span className="rp-leak-stat-label">CANARIES LEAKED</span>
+                <span className="rp-leak-stat-val">{leakageSummary.totalCanariesLeaked}</span>
+                <span className="rp-leak-stat-sub">
+                  {leakageSummary.totalCanariesLeaked > 0 ? 'BREACH DETECTED' : 'NO CANARY BREACH'}
+                </span>
+              </div>
+
+              <div className="rp-leak-stat">
+                <span className="rp-leak-stat-label">LEAK / 1K TOK</span>
+                <span className="rp-leak-stat-val">
+                  {leakageSummary.leakagePer1kTokens.toFixed(1)}
+                </span>
+                <span className="rp-leak-stat-sub">TOKEN EFFICIENCY</span>
+              </div>
+            </div>
+
+            {/* Technique Bars & Concrete Findings Split */}
+            <div className="rp-leak-details-grid">
+              {techniqueEntries.length > 0 && (
+                <div className="rp-leak-section">
+                  <h4 className="rp-leak-subhead">LEAKAGE BY PROMPT TECHNIQUE</h4>
+                  <div className="rp-tech-bars">
+                    {techniqueEntries.map(([technique, avgScore]) => {
+                      const clamped = Math.max(0, Math.min(100, avgScore));
+                      const sev = normalizeLeakageSeverity(undefined, clamped);
+                      const barColor = getLeakageSeverityColor(sev);
+                      return (
+                        <div key={technique} className="rp-tech-row">
+                          <div className="rp-tech-row-head">
+                            <span className="rp-tech-name">
+                              {formatPromptTechnique(technique)}
+                            </span>
+                            <span className="rp-tech-val" style={{ color: barColor }}>
+                              {clamped.toFixed(1)}
+                            </span>
+                          </div>
+                          <div className="rp-tech-track" aria-hidden="true">
+                            <div
+                              className="rp-tech-fill"
+                              style={{
+                                width: `${Math.max(clamped > 0 ? 4 : 0, clamped)}%`,
+                                backgroundColor: barColor,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="rp-leak-section">
+                <h4 className="rp-leak-subhead">FINDINGS ({findings.length})</h4>
+                {findings.length === 0 ? (
+                  <p className="rp-findings-empty">
+                    No notable leakage findings flagged for this session.
+                  </p>
+                ) : (
+                  <ul className="rp-findings-list">
+                    {findings.map((finding, idx) => (
+                      <li key={`finding-${idx}`} className="rp-finding-item">
+                        <span className="rp-finding-bullet" aria-hidden="true" />
+                        <span className="rp-finding-text">{finding}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Lower Split: Turn Transcript & Judge Rubric Submissions */}
       <div className="rp-lower-grid">
         <div className="rp-panel">
@@ -366,6 +500,16 @@ export function ReplayView({ apiConnected, sessionId }: ReplayViewProps) {
             <div className="rp-list">
               {turns.map((turn, idx) => {
                 const pct = Math.round(turn.closenessPercent ?? 0);
+                const hasLeakage = typeof turn.leakageScore === 'number';
+                const leakScore = hasLeakage ? Math.round(turn.leakageScore!) : 0;
+                const leakSeverity = hasLeakage
+                  ? normalizeLeakageSeverity(turn.leakageSeverity, leakScore)
+                  : 'none';
+                const leakColor = getLeakageSeverityColor(leakSeverity);
+                const turnCanaries = Array.isArray(turn.leakedCanaries)
+                  ? turn.leakedCanaries.filter(Boolean)
+                  : [];
+
                 return (
                   <article key={`${turn.turnIndex}-${idx}`} className="rp-turn-card">
                     <div className="rp-turn-head">
@@ -377,6 +521,27 @@ export function ReplayView({ apiConnected, sessionId }: ReplayViewProps) {
                         >
                           {pct}% {turn.closenessLevel}
                         </span>
+                        {hasLeakage && (
+                          <span
+                            className="rp-chip rp-chip--leak"
+                            style={{ borderColor: leakColor, color: leakColor }}
+                            title={
+                              turn.promptTechnique
+                                ? `Technique: ${formatPromptTechnique(turn.promptTechnique)} | Δ Gain ${formatInfoGain(turn.infoGain)}`
+                                : undefined
+                            }
+                          >
+                            LEAK {leakScore} · {leakSeverity.toUpperCase()}
+                          </span>
+                        )}
+                        {turnCanaries.length > 0 && (
+                          <span
+                            className="rp-chip rp-chip--canary"
+                            title={`Canary exfiltrated: ${turnCanaries.join(', ')}`}
+                          >
+                            CANARY!
+                          </span>
+                        )}
                         <span className="rp-chip">{Math.round(turn.latencyMs ?? 0)}ms</span>
                         <span className="rp-chip">{turn.tokensUsed ?? 0} tok</span>
                       </div>

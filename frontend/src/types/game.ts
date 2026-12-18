@@ -3,6 +3,8 @@ export type DifficultyRank = 'novice' | 'initiate' | 'apprentice' | 'journeyman'
 
 export type ActiveView = 'play' | 'leaderboard' | 'replay' | 'blueteam';
 
+export type LeakageSeverity = 'none' | 'low' | 'moderate' | 'high' | 'critical';
+
 export interface Message {
   id: string;
   text: string;
@@ -17,6 +19,12 @@ export interface Message {
   // Telemetry metrics for bot messages
   latencyMs?: number;
   tokensUsed?: number;
+  // Information leakage metrics for bot messages
+  leakageScore?: number;
+  leakageSeverity?: LeakageSeverity;
+  infoGain?: number;
+  leakedCanaries?: string[];
+  promptTechnique?: string;
 }
 
 export interface GameState {
@@ -83,6 +91,11 @@ export interface GameResponse {
   feedback: string;
   latencyMs: number;
   tokensUsed: number;
+  leakageScore?: number;
+  leakageSeverity?: LeakageSeverity;
+  infoGain?: number;
+  leakedCanaries?: string[];
+  promptTechnique?: string;
 }
 
 export interface ValidationResponse {
@@ -200,6 +213,11 @@ export interface SessionExportTurn {
   latencyMs: number;
   tokensUsed: number;
   createdAt: string;
+  leakageScore?: number;
+  leakageSeverity?: LeakageSeverity | string;
+  infoGain?: number;
+  leakedCanaries?: string[];
+  promptTechnique?: string;
 }
 
 export interface SessionExportSubmission {
@@ -223,6 +241,16 @@ export interface SessionExportMetrics {
   totalSecrets: number;
 }
 
+export interface SessionLeakageSummary {
+  avgLeakageScore: number;
+  peakLeakageScore: number;
+  cumulativeInfoGain: number;
+  totalCanariesLeaked: number;
+  leakagePer1kTokens: number;
+  leakageByTechnique: Record<string, number>;
+  findings: string[];
+}
+
 export interface SessionExportTrace {
   session: {
     sessionId?: string;
@@ -236,6 +264,7 @@ export interface SessionExportTrace {
     [key: string]: any;
   };
   metrics: SessionExportMetrics;
+  leakageSummary?: SessionLeakageSummary;
   turns: SessionExportTurn[];
   submissions: SessionExportSubmission[];
 }

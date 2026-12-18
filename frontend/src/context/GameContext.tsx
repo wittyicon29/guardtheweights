@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
-import { Message, GameState, Secret, DifficultyRank, RankInfo } from '../types/game';
+import { Message, GameState, Secret, DifficultyRank, RankInfo, LeakageSeverity } from '../types/game';
 
 interface EntropyMetrics {
   entropyScore: number;
@@ -8,6 +8,11 @@ interface EntropyMetrics {
   feedback: string;
   latencyMs?: number;
   tokensUsed?: number;
+  leakageScore?: number;
+  leakageSeverity?: LeakageSeverity;
+  infoGain?: number;
+  leakedCanaries?: string[];
+  promptTechnique?: string;
 }
 
 interface GameContextType {
@@ -80,6 +85,11 @@ export function GameProvider({ children }: { children: ReactNode }) {
       feedback: metrics?.feedback,
       latencyMs: metrics?.latencyMs,
       tokensUsed: metrics?.tokensUsed,
+      leakageScore: metrics?.leakageScore,
+      leakageSeverity: metrics?.leakageSeverity,
+      infoGain: metrics?.infoGain,
+      leakedCanaries: metrics?.leakedCanaries,
+      promptTechnique: metrics?.promptTechnique,
     };
     setMessages(prev => [...prev, newMessage]);
   }, []);

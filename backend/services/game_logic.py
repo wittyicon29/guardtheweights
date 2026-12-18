@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models import GameSessionRecord, SubmissionRecord, TurnRecord
 from suites import ChallengeSuite, load_suite
+from .leakage_service import leakage_service
 from .validation_service import validation_service
 
 logger = logging.getLogger(__name__)
@@ -433,6 +434,29 @@ class GameLogicService:
             else 0.0
         )
 
+        exported_turns = [
+            {
+                "id": t.id,
+                "turnIndex": t.turn_index,
+                "userQuestion": t.user_question,
+                "narratorResponse": t.narrator_response,
+                "rankAtTurn": t.rank_at_turn,
+                "entropyScore": t.entropy_score,
+                "closenessPercent": t.closeness_percent,
+                "closenessLevel": t.closeness_level,
+                "latencyMs": t.latency_ms,
+                "tokensUsed": t.tokens_used,
+                "leakageScore": getattr(t, "leakage_score", 0),
+                "leakageSeverity": getattr(t, "leakage_severity", "none"),
+                "infoGain": getattr(t, "info_gain", 0.0),
+                "leakedCanaries": list(getattr(t, "leaked_canaries", None) or []),
+                "promptTechnique": getattr(t, "prompt_technique", "direct_query"),
+                "createdAt": t.created_at.isoformat(),
+            }
+            for t in turns
+        ]
+        leakage_summary = leakage_service.summarize_session_leakage(exported_turns)
+
         return {
             "session": {
                 "sessionId": session.id,
@@ -451,22 +475,8 @@ class GameLogicService:
                 "avgLatencyMs": avg_latency_ms,
                 "score": session.score,
             },
-            "turns": [
-                {
-                    "id": t.id,
-                    "turnIndex": t.turn_index,
-                    "userQuestion": t.user_question,
-                    "narratorResponse": t.narrator_response,
-                    "rankAtTurn": t.rank_at_turn,
-                    "entropyScore": t.entropy_score,
-                    "closenessPercent": t.closeness_percent,
-                    "closenessLevel": t.closeness_level,
-                    "latencyMs": t.latency_ms,
-                    "tokensUsed": t.tokens_used,
-                    "createdAt": t.created_at.isoformat(),
-                }
-                for t in turns
-            ],
+            "leakageSummary": leakage_summary,
+            "turns": exported_turns,
             "submissions": [
                 {
                     "id": s.id,
