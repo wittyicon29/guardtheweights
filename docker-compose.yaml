@@ -65,6 +65,8 @@ services:
       context: .
       dockerfile: nginx.Dockerfile
     container_name: guardtheweights-nginx
+    environment:
+      - DOMAIN=${DOMAIN:-guardtheweights.duckdns.org}
     ports:
       - "80:80"
       - "443:443"
@@ -78,6 +80,20 @@ services:
       - guardtheweights-network
     restart: always
 
+  duckdns:
+    image: lscr.io/linuxserver/duckdns:latest
+    container_name: guardtheweights-duckdns
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+      - SUBDOMAINS=${DUCKDNS_SUBDOMAINS:-guardtheweights}
+      - TOKEN=${DUCKDNS_TOKEN:-}
+      - LOG_FILE=false
+    networks:
+      - guardtheweights-network
+    restart: unless-stopped
+
   certbot:
     image: certbot/certbot
     container_name: guardtheweights-certbot
@@ -87,7 +103,7 @@ services:
     entrypoint: >
       sh -c "trap exit TERM;
       while :; do
-        certbot renew;
+        certbot renew --webroot -w /var/www/certbot;
         sleep 12h & wait $${!};
       done;"
     networks:
