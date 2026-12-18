@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 from config import settings
 
 
@@ -16,15 +17,23 @@ class Base(DeclarativeBase):
     pass
 
 
+def _is_serverless() -> bool:
+    return bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV"))
+
+
 def _normalize_database_url(database_url: str) -> str:
-    """Normalize standard postgres:// or postgresql:// URLs for asyncpg, and handle Vercel /tmp SQLite."""
-    is_serverless_ro = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or not os.access(".", os.W_OK))
-    if is_serverless_ro and database_url.startswith("sqlite+aiosqlite:///./"):
+    """Normalize PostgreSQL URLs for psycopg3 async (libpq TLS-safe on Vercel uvloop) and handle /tmp SQLite."""
+    is_ro = _is_serverless() or not os.access(".", os.W_OK)
+    if is_ro and database_url.startswith("sqlite+aiosqlite:///./"):
         return "sqlite+aiosqlite:////tmp/guardtheweights.db"
+
+    # Prefer psycopg3 async driver (natively handles sslmode/channel_binding & avoids asyncpg+uvloop EBUSY)
     if database_url.startswith("postgres://"):
-        return database_url.replace("postgres://", "postgresql+asyncpg://", 1)
-    if database_url.startswith("postgresql://") and "+asyncpg" not in database_url:
-        return database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return database_url.replace("postgres://", "postgresql+psycopg://", 1)
+    if database_url.startswith("postgresql+asyncpg://"):
+        return database_url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+    if database_url.startswith("postgresql://"):
+        return database_url.replace("postgresql://", "postgresql+psycopg://", 1)
     return database_url
 
 
@@ -38,7 +47,10 @@ def _build_engine(database_url: str) -> AsyncEngine:
     if normalized_url.startswith("sqlite"):
         engine_kwargs["connect_args"] = {"check_same_thread": False}
     else:
-        engine_kwargs["pool_pre_ping"] = True
+        if _is_serverless():
+            engine_kwargs["poolclass"] = NullPool
+        else:
+            engine_kwargs["pool_pre_ping"] = True
 
     return create_async_engine(normalized_url, **engine_kwargs)
 

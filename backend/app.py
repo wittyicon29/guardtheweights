@@ -19,10 +19,18 @@ from middleware.rate_limit import RateLimitMiddleware
 from routes import chat, evals, game, leaderboard, models
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize database schema on startup."""
-    await init_db()
+    """Initialize database schema on startup without crashing health/catalog endpoints on transient DB errors."""
+    try:
+        await init_db()
+    except Exception:
+        logger.exception("Database initialization failed during startup; will retry on first DB request.")
     yield
 
 
