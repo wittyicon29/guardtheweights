@@ -1,34 +1,34 @@
 :root {
   --bg-void: #0b1017;
-  --bg-panel: rgba(18, 27, 38, 0.88);
-  --bg-panel-solid: #121b26;
-  --bg-panel-alt: #1a2636;
-  --bg-inset: #090e14;
-  --bg-hover: #243447;
-  --border-pixel: #2f435a;
-  --border-bright: #516f91;
-  --border-dark: #06090d;
-  --text-primary: #f2efe4;
-  --text-secondary: #a9bdd1;
-  --text-muted: #6c8299;
-  --gold: #f5b942;
-  --gold-dark: #a67214;
-  --gold-bg: rgba(245, 185, 66, 0.14);
-  --emerald: #38d996;
-  --emerald-dark: #1b8057;
-  --emerald-bg: rgba(56, 217, 150, 0.14);
-  --cyan: #4dd0e1;
-  --cyan-dark: #1d7d8a;
-  --cyan-bg: rgba(77, 208, 225, 0.14);
-  --crimson: #ef5350;
-  --crimson-dark: #992626;
-  --crimson-bg: rgba(239, 83, 80, 0.15);
-  --pixel-shadow: 4px 4px 0 #06090d;
-  --pixel-shadow-sm: 2px 2px 0 #06090d;
+  --bg-panel: rgba(14, 21, 31, 0.95);
+  --bg-panel-solid: #111a26;
+  --bg-panel-alt: #182435;
+  --bg-inset: #090e15;
+  --bg-hover: #223247;
+  --border-pixel: #344a63;
+  --border-bright: #5c7da3;
+  --border-dark: #05080c;
+  --text-primary: #faf8f2;
+  --text-secondary: #d8e4f0;
+  --text-muted: #a3b8cc;
+  --gold: #f7c352;
+  --gold-dark: #b37d18;
+  --gold-bg: rgba(247, 195, 82, 0.16);
+  --emerald: #44e2a0;
+  --emerald-dark: #1d8a5e;
+  --emerald-bg: rgba(68, 226, 160, 0.15);
+  --cyan: #5ce1f0;
+  --cyan-dark: #1f8996;
+  --cyan-bg: rgba(92, 225, 240, 0.15);
+  --crimson: #f46865;
+  --crimson-dark: #a62c2c;
+  --crimson-bg: rgba(244, 104, 101, 0.16);
+  --pixel-shadow: 4px 4px 0 #05080c;
+  --pixel-shadow-sm: 2px 2px 0 #05080c;
   --pixel-bevel: inset 2px 2px 0 rgba(255, 255, 255, 0.1), inset -2px -2px 0 rgba(0, 0, 0, 0.45);
-  --font-pixel: 'Press Start 2P', monospace;
-  --font-ui: 'Silkscreen', 'JetBrains Mono', monospace;
-  --font-body: 'JetBrains Mono', ui-monospace, monospace;
+  --font-pixel: 'Press Start 2P', 'JetBrains Mono', monospace;
+  --font-ui: 'JetBrains Mono', 'Inter', sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 *,
@@ -51,17 +51,20 @@ body {
   background: var(--bg-void);
   color: var(--text-primary);
   font-family: var(--font-body);
-  font-size: 13px;
-  line-height: 1.55;
+  font-size: 14.5px;
+  line-height: 1.65;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+canvas {
   image-rendering: pixelated;
 }
 
 code,
 pre,
 kbd {
-  font-family: var(--font-body);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 
 button,
