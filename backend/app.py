@@ -32,7 +32,16 @@ app.add_middleware(
     allow_origins=settings.allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
-    allow_headers=["*", "X-Session-Id", "X-Request-Id"],
+    allow_headers=[
+        "*",
+        "X-Session-Id",
+        "X-Request-Id",
+        "X-BYOK-Base-Url",
+        "X-BYOK-Api-Key",
+        "X-BYOK-Model",
+        "X-BYOK-Provider",
+        "X-BYOK-Use-For-Judge",
+    ],
     expose_headers=[
         "X-Session-Id",
         "X-Request-Id",

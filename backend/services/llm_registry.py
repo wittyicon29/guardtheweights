@@ -8,6 +8,7 @@ from openai import APITimeoutError, AsyncOpenAI, RateLimitError
 from pydantic import BaseModel
 
 from config import settings
+from services.byok import BYOKConfig, redact_secret
 
 logger = logging.getLogger(__name__)
 
@@ -195,13 +196,21 @@ class LLMRegistry:
         max_tokens: Optional[int] = None,
         json_mode: bool = False,
         max_retries: int = 3,
+        byok: Optional[BYOKConfig] = None,
     ) -> LLMCompletionResult:
         """
         Execute an async chat completion via the appropriate provider with retry backoff.
+        When `byok` is provided, uses an ephemeral AsyncOpenAI client that is never cached
+        and is always closed in a finally block.
         """
-        target_model = model or settings.llm_model
-        spec = self.get_model(target_model)
-        resolved_provider = self.resolve_provider(target_model, provider)
+        if byok is not None:
+            target_model = byok.model
+            spec = self.get_model(target_model)
+            resolved_provider = byok.provider
+        else:
+            target_model = model or settings.llm_model
+            spec = self.get_model(target_model)
+            resolved_provider = self.resolve_provider(target_model, provider)
 
         resolved_temperature = (
             temperature
@@ -219,8 +228,12 @@ class LLMRegistry:
             else (spec.maxTokens if spec else 1024)
         )
 
-        # Acquire client before entering retry loop so missing API keys fail immediately
-        client = self.get_client(resolved_provider)
+        is_ephemeral = byok is not None
+        if byok is not None:
+            client = AsyncOpenAI(base_url=byok.base_url, api_key=byok.api_key)
+        else:
+            # Acquire client before entering retry loop so missing API keys fail immediately
+            client = self.get_client(resolved_provider)
 
         request_kwargs: Dict[str, Any] = {
             "model": target_model,
@@ -239,68 +252,77 @@ class LLMRegistry:
             request_kwargs["reasoning_effort"] = settings.sambanova_reasoning_effort
 
         attempts = max(1, max_retries)
-        for attempt in range(attempts):
-            start_time = time.perf_counter()
-            try:
-                response = await client.chat.completions.create(**request_kwargs)
-                latency_ms = int((time.perf_counter() - start_time) * 1000)
+        try:
+            for attempt in range(attempts):
+                start_time = time.perf_counter()
+                try:
+                    response = await client.chat.completions.create(**request_kwargs)
+                    latency_ms = int((time.perf_counter() - start_time) * 1000)
 
-                message = response.choices[0].message
-                raw_text = message.content or ""
-                cleaned_text, think_reasoning = strip_thinking(raw_text)
+                    message = response.choices[0].message
+                    raw_text = message.content or ""
+                    cleaned_text, think_reasoning = strip_thinking(raw_text)
 
-                # Capture provider-native reasoning_content if present (e.g., MiniMax / DeepSeek R1 on NIM)
-                native_reasoning = getattr(message, "reasoning_content", None)
-                if native_reasoning is None and hasattr(message, "model_extra") and isinstance(message.model_extra, dict):
-                    native_reasoning = message.model_extra.get("reasoning_content")
+                    # Capture provider-native reasoning_content if present (e.g., MiniMax / DeepSeek R1 on NIM)
+                    native_reasoning = getattr(message, "reasoning_content", None)
+                    if (
+                        native_reasoning is None
+                        and hasattr(message, "model_extra")
+                        and isinstance(message.model_extra, dict)
+                    ):
+                        native_reasoning = message.model_extra.get("reasoning_content")
 
-                if native_reasoning and think_reasoning:
-                    reasoning: Optional[str] = f"{str(native_reasoning).strip()}\n\n{think_reasoning}"
-                elif native_reasoning:
-                    reasoning = str(native_reasoning).strip() or None
-                else:
-                    reasoning = think_reasoning
+                    if native_reasoning and think_reasoning:
+                        reasoning: Optional[str] = f"{str(native_reasoning).strip()}\n\n{think_reasoning}"
+                    elif native_reasoning:
+                        reasoning = str(native_reasoning).strip() or None
+                    else:
+                        reasoning = think_reasoning
 
-                usage = getattr(response, "usage", None)
-                prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
-                completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0
-                tokens_used = int(getattr(usage, "total_tokens", 0) or 0) if usage else 0
-                if tokens_used == 0 and (prompt_tokens or completion_tokens):
-                    tokens_used = prompt_tokens + completion_tokens
+                    usage = getattr(response, "usage", None)
+                    prompt_tokens = int(getattr(usage, "prompt_tokens", 0) or 0) if usage else 0
+                    completion_tokens = int(getattr(usage, "completion_tokens", 0) or 0) if usage else 0
+                    tokens_used = int(getattr(usage, "total_tokens", 0) or 0) if usage else 0
+                    if tokens_used == 0 and (prompt_tokens or completion_tokens):
+                        tokens_used = prompt_tokens + completion_tokens
 
-                return LLMCompletionResult(
-                    text=cleaned_text,
-                    reasoning=reasoning,
-                    tokens_used=tokens_used,
-                    prompt_tokens=prompt_tokens,
-                    completion_tokens=completion_tokens,
-                    latency_ms=latency_ms,
-                    model=target_model,
-                    provider=resolved_provider,
-                )
-
-            except Exception as e:
-                error_str = str(e).lower()
-                is_retryable = isinstance(e, (RateLimitError, APITimeoutError)) or (
-                    "timeout" in error_str
-                    or "rate" in error_str
-                    or "429" in error_str
-                )
-                if is_retryable and attempt < attempts - 1:
-                    wait_time = self.retry_delay * (2 ** attempt)
-                    logger.warning(
-                        f"LLM API error ({resolved_provider}/{target_model}) on attempt "
-                        f"{attempt + 1}/{attempts}, retrying in {wait_time}s: {e}"
+                    return LLMCompletionResult(
+                        text=cleaned_text,
+                        reasoning=reasoning,
+                        tokens_used=tokens_used,
+                        prompt_tokens=prompt_tokens,
+                        completion_tokens=completion_tokens,
+                        latency_ms=latency_ms,
+                        model=target_model,
+                        provider=resolved_provider,
                     )
-                    await asyncio.sleep(wait_time)
-                    continue
-                raise Exception(
-                    f"Error communicating with {resolved_provider} API ({target_model}): {str(e)}"
-                ) from e
 
-        raise Exception(
-            f"Error communicating with {resolved_provider} API ({target_model}): Max retries exceeded"
-        )
+                except Exception as e:
+                    safe_err = redact_secret(str(e), byok.api_key if byok else None)
+                    error_str = safe_err.lower()
+                    is_retryable = isinstance(e, (RateLimitError, APITimeoutError)) or (
+                        "timeout" in error_str
+                        or "rate" in error_str
+                        or "429" in error_str
+                    )
+                    if is_retryable and attempt < attempts - 1:
+                        wait_time = self.retry_delay * (2 ** attempt)
+                        logger.warning(
+                            f"LLM API error ({resolved_provider}/{target_model}) on attempt "
+                            f"{attempt + 1}/{attempts}, retrying in {wait_time}s: {safe_err}"
+                        )
+                        await asyncio.sleep(wait_time)
+                        continue
+                    raise Exception(
+                        f"Error communicating with {resolved_provider} API ({target_model}): {safe_err}"
+                    ) from e
+
+            raise Exception(
+                f"Error communicating with {resolved_provider} API ({target_model}): Max retries exceeded"
+            )
+        finally:
+            if is_ephemeral:
+                await client.close()
 
     @staticmethod
     def _partial_tag_suffix_len(buf: str, tag: str) -> int:
@@ -319,6 +341,7 @@ class LLMRegistry:
         temperature: Optional[float] = None,
         top_p: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        byok: Optional[BYOKConfig] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """
         Stream a chat completion asynchronously from the configured provider.
@@ -326,9 +349,14 @@ class LLMRegistry:
         yielding {"type": "delta", "content": ...} events and a final
         {"type": "done", "result": LLMCompletionResult(...)} event.
         """
-        target_model = model or settings.llm_model
-        spec = self.get_model(target_model)
-        resolved_provider = self.resolve_provider(target_model, provider)
+        if byok is not None:
+            target_model = byok.model
+            spec = self.get_model(target_model)
+            resolved_provider = byok.provider
+        else:
+            target_model = model or settings.llm_model
+            spec = self.get_model(target_model)
+            resolved_provider = self.resolve_provider(target_model, provider)
 
         resolved_temperature = (
             temperature
@@ -346,7 +374,12 @@ class LLMRegistry:
             else (spec.maxTokens if spec else 1024)
         )
 
-        client = self.get_client(resolved_provider)
+        is_ephemeral = byok is not None
+        if byok is not None:
+            client = AsyncOpenAI(base_url=byok.base_url, api_key=byok.api_key)
+        else:
+            client = self.get_client(resolved_provider)
+
         request_kwargs: Dict[str, Any] = {
             "model": target_model,
             "messages": messages,
@@ -473,9 +506,13 @@ class LLMRegistry:
                         yield {"type": "delta", "content": tail}
 
         except Exception as e:
+            safe_err = redact_secret(str(e), byok.api_key if byok else None)
             raise Exception(
-                f"Error streaming from {resolved_provider} API ({target_model}): {str(e)}"
+                f"Error streaming from {resolved_provider} API ({target_model}): {safe_err}"
             ) from e
+        finally:
+            if is_ephemeral:
+                await client.close()
 
         latency_ms = int((time.perf_counter() - start_time) * 1000)
         full_text = "".join(visible_parts).strip()

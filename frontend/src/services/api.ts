@@ -14,9 +14,22 @@ import {
   SuitesCatalogResponse,
   ValidationResponse,
 } from '../types/game';
+import {
+  BYOKSettings,
+  buildBYOKHeaders,
+  getActiveBYOKHeaders,
+} from '../utils/byok';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const SESSION_STORAGE_KEY = 'gtw_session_id';
+
+export interface BYOKTestResponse {
+  ok: boolean;
+  provider: string;
+  model: string;
+  latencyMs: number;
+  sample?: string;
+}
 
 export interface InitSessionOptions {
   suiteId?: string;
@@ -46,11 +59,19 @@ class GameAPI {
     });
 
     this.api.interceptors.request.use((config) => {
+      config.headers = config.headers || {};
       const sessionId = this.getSessionId();
       if (sessionId) {
-        config.headers = config.headers || {};
         config.headers['X-Session-Id'] = sessionId;
       }
+
+      const byokHeaders = getActiveBYOKHeaders();
+      for (const [key, value] of Object.entries(byokHeaders)) {
+        if (config.headers[key] === undefined) {
+          config.headers[key] = value;
+        }
+      }
+
       return config;
     });
 
@@ -90,6 +111,21 @@ class GameAPI {
       return response.data;
     } catch (error) {
       console.error('Error fetching models catalog:', error);
+      throw error;
+    }
+  }
+
+  async testBYOKConnection(settings: BYOKSettings): Promise<BYOKTestResponse> {
+    try {
+      const candidateHeaders = buildBYOKHeaders(settings);
+      const response = await this.api.post<BYOKTestResponse>(
+        '/models/test-byok',
+        {},
+        { headers: candidateHeaders }
+      );
+      return response.data;
+    } catch (error) {
+      console.error('Error testing BYOK connection:', error);
       throw error;
     }
   }
@@ -217,6 +253,7 @@ class GameAPI {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
+      ...getActiveBYOKHeaders(),
     };
     if (sessionId) {
       headers['X-Session-Id'] = sessionId;

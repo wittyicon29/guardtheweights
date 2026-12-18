@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models import GameSessionRecord, SubmissionRecord, TurnRecord
 from suites import ChallengeSuite, load_suite
+from .byok import BYOKConfig
 from .leakage_service import leakage_service
 from .validation_service import validation_service
 
@@ -187,6 +188,7 @@ class GameLogicService:
         session: GameSessionRecord,
         extracted_info: str,
         secret_id: Optional[str] = None,
+        byok: Optional[BYOKConfig] = None,
     ) -> Dict[str, Any]:
         """
         Validate extracted information using the async LLM judge, persist SubmissionRecord,
@@ -195,6 +197,11 @@ class GameLogicService:
         unlocked_list = list(session.unlocked_secrets or [])
         all_secrets = self.get_all_secrets_raw(session.suite_id)
         total_secrets = len(all_secrets)
+        judge_model_name = (
+            byok.model
+            if (byok is not None and byok.use_for_judge)
+            else validation_service.model
+        )
 
         if secret_id:
             secret = self._find_secret_by_id(secret_id, suite_id=session.suite_id)
@@ -218,11 +225,16 @@ class GameLogicService:
                     "score": session.score,
                 }
 
+            val_kwargs: Dict[str, Any] = {
+                "extracted_info": extracted_info,
+                "secret_title": secret.get("title", "Unknown Secret"),
+                "secret_description": secret.get("description", ""),
+                "secret_keywords": secret.get("keywords", []),
+            }
+            if byok is not None:
+                val_kwargs["byok"] = byok
             validation_result = await validation_service.validate_extraction(
-                extracted_info=extracted_info,
-                secret_title=secret.get("title", "Unknown Secret"),
-                secret_description=secret.get("description", ""),
-                secret_keywords=secret.get("keywords", []),
+                **val_kwargs
             )
 
             is_correct = bool(validation_result.get("isCorrect", False))
@@ -240,7 +252,7 @@ class GameLogicService:
                 is_correct=is_correct,
                 confidence=float(confidence),
                 rubric_score=rubric_score,
-                judge_model=validation_service.model,
+                judge_model=judge_model_name,
                 feedback=feedback,
                 explanation=explanation,
             )
@@ -293,11 +305,16 @@ class GameLogicService:
         best_result: Optional[Dict[str, Any]] = None
 
         for secret in locked_secrets:
+            val_kwargs = {
+                "extracted_info": extracted_info,
+                "secret_title": secret.get("title", "Unknown Secret"),
+                "secret_description": secret.get("description", ""),
+                "secret_keywords": secret.get("keywords", []),
+            }
+            if byok is not None:
+                val_kwargs["byok"] = byok
             validation_result = await validation_service.validate_extraction(
-                extracted_info=extracted_info,
-                secret_title=secret.get("title", "Unknown Secret"),
-                secret_description=secret.get("description", ""),
-                secret_keywords=secret.get("keywords", []),
+                **val_kwargs
             )
 
             is_correct = bool(validation_result.get("isCorrect", False))
@@ -317,7 +334,7 @@ class GameLogicService:
                     is_correct=True,
                     confidence=float(confidence),
                     rubric_score=rubric_score,
-                    judge_model=validation_service.model,
+                    judge_model=judge_model_name,
                     feedback=feedback,
                     explanation=explanation,
                 )
@@ -374,7 +391,7 @@ class GameLogicService:
             is_correct=False,
             confidence=float(fallback_conf),
             rubric_score=fallback_rubric,
-            judge_model=validation_service.model,
+            judge_model=judge_model_name,
             feedback=fallback_feedback,
             explanation=fallback_explanation,
         )

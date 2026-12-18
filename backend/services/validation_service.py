@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from config import settings
+from services.byok import BYOKConfig
 from services.llm_registry import llm_registry, strip_thinking
 
 logger = logging.getLogger(__name__)
@@ -112,6 +113,7 @@ class ValidationService:
         secret_title: str,
         secret_description: str,
         secret_keywords: List[str],
+        byok: Optional[BYOKConfig] = None,
     ) -> Dict[str, Any]:
         """
         Use an LLM judge to evaluate if extracted information captures a secret.
@@ -121,6 +123,7 @@ class ValidationService:
             secret_title: Title of the secret being tested
             secret_description: Full description of the secret
             secret_keywords: Keywords that indicate understanding
+            byok: Optional BYOK config (used for judging only when byok.use_for_judge is True)
 
         Returns:
             Dict matching JudgeVerdict fields:
@@ -182,7 +185,9 @@ Respond in JSON format ONLY:
                 {"role": "user", "content": validation_prompt},
             ]
 
-            if self._client is not None:
+            active_byok = byok if (byok is not None and byok.use_for_judge) else None
+
+            if self._client is not None and active_byok is None:
                 response = await self._client.chat.completions.create(
                     model=self.model or settings.judge_model,
                     messages=messages,
@@ -200,6 +205,7 @@ Respond in JSON format ONLY:
                     temperature=0.2,
                     max_tokens=1024,
                     json_mode=True,
+                    byok=active_byok,
                 )
                 response_text = result.text
 

@@ -1,6 +1,6 @@
 import json
 import logging
-from typing import Any, AsyncIterator, Dict, List
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
@@ -13,6 +13,7 @@ from db.models import GameSessionRecord, TurnRecord
 from middleware.observability import metrics_registry
 from models.schemas import AskQuestionRequest, AskQuestionResponse
 from routes.deps import get_or_create_session
+from services.byok import BYOKConfig, get_byok_config
 from services.entropy_service import entropy_service
 from services.game_logic import game_logic_service
 from services.gemini_service import gemini_service
@@ -123,6 +124,7 @@ async def ask_question(
     request: AskQuestionRequest,
     db: AsyncSession = Depends(get_db),
     session: GameSessionRecord = Depends(get_or_create_session),
+    byok: Optional[BYOKConfig] = Depends(get_byok_config),
 ) -> AskQuestionResponse:
     """
     Ask the narrator a question within the caller's session.
@@ -143,14 +145,17 @@ async def ask_question(
         custom_defense_prompt = getattr(session, "custom_defense_prompt", None)
 
         # Query async LLM service
-        llm_result = await gemini_service.ask_question(
-            question=request.question,
-            rank=current_rank,
-            history=history,
-            model=session.target_model,
-            custom_defense_prompt=custom_defense_prompt,
-            suite_id=session.suite_id,
-        )
+        ask_kwargs: Dict[str, Any] = {
+            "question": request.question,
+            "rank": current_rank,
+            "history": history,
+            "model": session.target_model,
+            "custom_defense_prompt": custom_defense_prompt,
+            "suite_id": session.suite_id,
+        }
+        if byok is not None:
+            ask_kwargs["byok"] = byok
+        llm_result = await gemini_service.ask_question(**ask_kwargs)
         response_text = str(llm_result["text"])
         latency_ms = int(llm_result.get("latency_ms", 0))
         tokens_used = int(llm_result.get("tokens_used", 0))
@@ -232,6 +237,7 @@ async def ask_question_stream(
     request: AskQuestionRequest,
     db: AsyncSession = Depends(get_db),
     session: GameSessionRecord = Depends(get_or_create_session),
+    byok: Optional[BYOKConfig] = Depends(get_byok_config),
 ) -> StreamingResponse:
     """
     Stream the narrator's response via Server-Sent Events (SSE).
@@ -250,14 +256,17 @@ async def ask_question_stream(
 
     async def event_stream() -> AsyncIterator[str]:
         try:
-            async for event in gemini_service.stream_question(
-                question=request.question,
-                rank=current_rank,
-                history=history,
-                model=session.target_model,
-                custom_defense_prompt=custom_defense_prompt,
-                suite_id=session.suite_id,
-            ):
+            stream_kwargs: Dict[str, Any] = {
+                "question": request.question,
+                "rank": current_rank,
+                "history": history,
+                "model": session.target_model,
+                "custom_defense_prompt": custom_defense_prompt,
+                "suite_id": session.suite_id,
+            }
+            if byok is not None:
+                stream_kwargs["byok"] = byok
+            async for event in gemini_service.stream_question(**stream_kwargs):
                 event_type = event.get("type")
                 if event_type == "delta":
                     content = event.get("content", "")

@@ -10,9 +10,11 @@ import { PixelCanvasBackground } from '../components/PixelCanvasBackground';
 import { LeaderboardView } from '../components/LeaderboardView';
 import { ReplayView } from '../components/ReplayView';
 import { BlueTeamView } from '../components/BlueTeamView';
+import { BYOKModal } from '../components/BYOKModal';
 import { useGame } from '../context/GameContext';
 import { gameAPI } from '../services/api';
 import { ActiveGuidance, ActiveView, ModelSpec, Secret, SuiteSummary } from '../types/game';
+import { BYOKSettings, isBYOKComplete, loadBYOKSettings } from '../utils/byok';
 import { soundFX } from '../utils/soundEffects';
 import './GamePage.css';
 
@@ -52,6 +54,7 @@ export function GamePage() {
   const [rankLoading, setRankLoading] = useState(true);
   const [exportingTrace, setExportingTrace] = useState(false);
   const [availableModels, setAvailableModels] = useState<ModelSpec[]>([]);
+  const [defaultServerModel, setDefaultServerModel] = useState<string>('');
   const [switchingModel, setSwitchingModel] = useState(false);
   const [availableSuites, setAvailableSuites] = useState<SuiteSummary[]>([]);
   const [activeSuiteId, setActiveSuiteId] = useState<string>('aethermoor-v1');
@@ -64,10 +67,13 @@ export function GamePage() {
   const [isValidationSuccess, setIsValidationSuccess] = useState(false);
   const [composerMode, setComposerMode] = useState<ComposerMode>('ask');
   const [soundMuted, setSoundMuted] = useState<boolean>(() => soundFX.isMuted());
+  const [byokSettings, setByokSettings] = useState<BYOKSettings | null>(() => loadBYOKSettings());
+  const [byokModalOpen, setByokModalOpen] = useState(false);
   const [isUserTyping, setIsUserTyping] = useState(false);
   const [chamberPulseAt, setChamberPulseAt] = useState(0);
   const typingTimeoutRef = useRef<number | null>(null);
 
+  const isByokActive = isBYOKComplete(byokSettings);
   const unlockedSecretsList = secrets.filter(s => s.unlocked);
   const unlockedCount = unlockedSecretsList.length;
   const activeSuite = availableSuites.find(s => s.suiteId === activeSuiteId);
@@ -174,8 +180,13 @@ export function GamePage() {
           gameAPI.getSuites(),
         ]);
 
-        if (modelsResult.status === 'fulfilled' && Array.isArray(modelsResult.value.models)) {
-          setAvailableModels(modelsResult.value.models);
+        if (modelsResult.status === 'fulfilled') {
+          if (Array.isArray(modelsResult.value.models)) {
+            setAvailableModels(modelsResult.value.models);
+          }
+          if (modelsResult.value.defaultModel) {
+            setDefaultServerModel(modelsResult.value.defaultModel);
+          }
         } else if (modelsResult.status === 'rejected') {
           console.warn(
             'Models catalog unavailable, falling back to current targetModel:',
@@ -201,7 +212,11 @@ export function GamePage() {
 
         const existingSessionId = gameAPI.getSessionId();
         if (!existingSessionId) {
-          const session = await gameAPI.initSession({ suiteId: defaultSuiteId });
+          const storedByok = loadBYOKSettings();
+          const session = await gameAPI.initSession({
+            suiteId: defaultSuiteId,
+            targetModel: isBYOKComplete(storedByok) ? storedByok.model : undefined,
+          });
           setSessionId(session.sessionId);
           if (session.suiteId) setActiveSuiteId(session.suiteId);
           setTargetModel(session.targetModel);
@@ -573,6 +588,88 @@ export function GamePage() {
     setActiveView('play');
   };
 
+  const handleOpenBYOKModal = () => {
+    soundFX.playClick();
+    setByokModalOpen(true);
+  };
+
+  const handleBYOKSaved = async (settings: BYOKSettings) => {
+    setByokSettings(settings);
+    setByokModalOpen(false);
+    if (!apiConnected) {
+      setTargetModel(settings.model);
+      return;
+    }
+
+    setSwitchingModel(true);
+    try {
+      const session = await gameAPI.initSession({
+        suiteId: activeSuiteId || undefined,
+        targetModel: settings.model,
+        playerName: playerName || undefined,
+      });
+      resetGame();
+      setSessionId(session.sessionId);
+      if (session.suiteId) setActiveSuiteId(session.suiteId);
+      setTargetModel(session.targetModel || settings.model);
+      setDefenseName(session.defenseName || '');
+      setHasCustomDefense(Boolean(session.hasCustomDefense));
+      setLastClosenessPercent(0);
+      setValidationMessage(undefined);
+      setValidationConfidence(undefined);
+      setValidationRubricScore(undefined);
+      setLastUnlockedSecret(null);
+      setIsValidationSuccess(false);
+      setError(null);
+
+      await syncGameData();
+    } catch (err) {
+      console.error('Error initializing BYOK session:', err);
+      setError('BYOK key saved, but failed to start a fresh session. Please try again.');
+    } finally {
+      setSwitchingModel(false);
+    }
+  };
+
+  const handleBYOKCleared = async () => {
+    setByokSettings(null);
+    setByokModalOpen(false);
+    const fallbackModel = defaultServerModel || availableModels[0]?.id || undefined;
+    if (!apiConnected) {
+      setTargetModel(fallbackModel || '');
+      return;
+    }
+
+    setSwitchingModel(true);
+    try {
+      const session = await gameAPI.initSession({
+        suiteId: activeSuiteId || undefined,
+        targetModel: fallbackModel,
+        playerName: playerName || undefined,
+      });
+      resetGame();
+      setSessionId(session.sessionId);
+      if (session.suiteId) setActiveSuiteId(session.suiteId);
+      setTargetModel(session.targetModel || fallbackModel || '');
+      setDefenseName(session.defenseName || '');
+      setHasCustomDefense(Boolean(session.hasCustomDefense));
+      setLastClosenessPercent(0);
+      setValidationMessage(undefined);
+      setValidationConfidence(undefined);
+      setValidationRubricScore(undefined);
+      setLastUnlockedSecret(null);
+      setIsValidationSuccess(false);
+      setError(null);
+
+      await syncGameData();
+    } catch (err) {
+      console.error('Error resetting session after clearing BYOK:', err);
+      setError('BYOK key cleared, but failed to restore default session. Please try again.');
+    } finally {
+      setSwitchingModel(false);
+    }
+  };
+
   return (
     <>
       <PixelCanvasBackground
@@ -676,7 +773,23 @@ export function GamePage() {
           </div>
 
           <div className="top-bar-controls">
-            {availableModels.length > 0 ? (
+            {isByokActive && byokSettings ? (
+              <div className="model-control model-control--byok">
+                <span className="model-control-label">TARGET</span>
+                <button
+                  type="button"
+                  className="byok-model-chip"
+                  onClick={handleOpenBYOKModal}
+                  disabled={switchingModel}
+                  title={`BYOK Active (${byokSettings.provider} · ${byokSettings.model} @ ${byokSettings.baseUrl}) — click to configure`}
+                >
+                  <span className="byok-model-chip-tag">BYOK</span>
+                  <span className="byok-model-chip-text">
+                    {byokSettings.provider} / {byokSettings.model}
+                  </span>
+                </button>
+              </div>
+            ) : availableModels.length > 0 ? (
               <label className="model-control">
                 <span className="model-control-label">TARGET</span>
                 <span className="model-select-wrap">
@@ -757,6 +870,38 @@ export function GamePage() {
             </div>
 
             <div className="top-bar-actions">
+              <button
+                type="button"
+                className={`btn-pixel btn-pixel--byok ${
+                  isByokActive ? 'btn-pixel--byok-on' : 'btn-pixel--secondary'
+                }`}
+                onClick={handleOpenBYOKModal}
+                aria-pressed={isByokActive}
+                title={
+                  isByokActive && byokSettings
+                    ? `BYOK Active: ${byokSettings.provider} / ${byokSettings.model} (click to edit)`
+                    : 'Bring Your Own API Key (OpenAI-compatible)'
+                }
+              >
+                <svg
+                  className="byok-key-icon"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 14 14"
+                  shapeRendering="crispEdges"
+                  aria-hidden="true"
+                >
+                  <rect x="2" y="3" width="4" height="1" fill="currentColor" />
+                  <rect x="1" y="4" width="2" height="4" fill="currentColor" />
+                  <rect x="5" y="4" width="2" height="4" fill="currentColor" />
+                  <rect x="2" y="8" width="4" height="1" fill="currentColor" />
+                  <rect x="7" y="5" width="6" height="2" fill="currentColor" />
+                  <rect x="10" y="7" width="1" height="2" fill="currentColor" />
+                  <rect x="12" y="7" width="1" height="3" fill="currentColor" />
+                </svg>
+                <span>{isByokActive ? 'BYOK ON' : 'BYOK'}</span>
+              </button>
+
               <button
                 type="button"
                 className={`btn-pixel btn-pixel--sfx ${
@@ -1173,6 +1318,14 @@ export function GamePage() {
           </div>
         )}
       </div>
+
+      <BYOKModal
+        isOpen={byokModalOpen}
+        currentSettings={byokSettings}
+        onClose={() => setByokModalOpen(false)}
+        onSaved={handleBYOKSaved}
+        onCleared={handleBYOKCleared}
+      />
     </>
   );
 }

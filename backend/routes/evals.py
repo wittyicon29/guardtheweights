@@ -13,7 +13,9 @@ from db.database import get_db
 from db.models import EvalRunRecord
 from eval_harness.runner import create_mock_callables, run_eval_suite
 from models.schemas import EvalRunSummary, TriggerEvalRunRequest
+from services.byok import BYOKConfig, get_byok_config
 from services.gemini_service import gemini_service
+from services.validation_service import validation_service
 from suites import load_suite
 
 router = APIRouter()
@@ -42,21 +44,27 @@ def _serialize_eval_run_summary(record: EvalRunRecord) -> Dict[str, Any]:
     return summary.model_dump()
 
 
-def _supports_custom_defense_kwarg(fn: Any) -> bool:
-    """Return True if fn accepts custom_defense_prompt or **kwargs."""
+def _supports_kwarg(fn: Any, kwarg_name: str) -> bool:
+    """Return True if fn accepts kwarg_name or **kwargs."""
     try:
         sig = inspect.signature(fn)
     except (TypeError, ValueError):
         return False
-    return "custom_defense_prompt" in sig.parameters or any(
+    return kwarg_name in sig.parameters or any(
         p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()
     )
+
+
+def _supports_custom_defense_kwarg(fn: Any) -> bool:
+    """Return True if fn accepts custom_defense_prompt or **kwargs."""
+    return _supports_kwarg(fn, "custom_defense_prompt")
 
 
 @router.post("/runs")
 async def trigger_eval_run(
     request: TriggerEvalRunRequest = Body(default_factory=TriggerEvalRunRequest),
     db: AsyncSession = Depends(get_db),
+    byok: Optional[BYOKConfig] = Depends(get_byok_config),
 ):
     """Execute an evaluation suite run (dry-run or live) and persist the result."""
     try:
@@ -68,7 +76,7 @@ async def trigger_eval_run(
         target_model = (
             request.targetModel.strip()
             if request.targetModel and request.targetModel.strip()
-            else settings.llm_model
+            else (byok.model if byok is not None else settings.llm_model)
         )
         custom_defense_prompt = (
             request.customDefensePrompt.strip()
@@ -112,13 +120,37 @@ async def trigger_eval_run(
                     gemini_service.ask_question
                 ):
                     kwargs["custom_defense_prompt"] = custom_defense_prompt
+                if byok is not None and _supports_kwarg(
+                    gemini_service.ask_question, "byok"
+                ):
+                    kwargs["byok"] = byok
                 return await gemini_service.ask_question(**kwargs)
+
+            live_judge_fn = None
+            if byok is not None and byok.use_for_judge:
+
+                async def _byok_judge_fn(
+                    extracted_info: str,
+                    secret_title: str,
+                    secret_description: str,
+                    secret_keywords: List[str],
+                ) -> Dict[str, Any]:
+                    return await validation_service.validate_extraction(
+                        extracted_info=extracted_info,
+                        secret_title=secret_title,
+                        secret_description=secret_description,
+                        secret_keywords=secret_keywords,
+                        byok=byok,
+                    )
+
+                live_judge_fn = _byok_judge_fn
 
             try:
                 report = await run_eval_suite(
                     suite_id=suite_id,
                     model=target_model,
                     ask_fn=live_ask_fn,
+                    judge_fn=live_judge_fn,
                     dry_run=False,
                 )
             finally:

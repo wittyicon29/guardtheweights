@@ -238,6 +238,56 @@
   white-space: nowrap;
 }
 
+.byok-model-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  max-width: 250px;
+  padding: 0 10px 0 6px;
+  background: var(--emerald-bg);
+  color: var(--emerald);
+  border: 2px solid var(--emerald-dark);
+  box-shadow: var(--pixel-shadow-sm), var(--pixel-bevel);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.08s steps(2), background-color 0.08s steps(2), transform 0.06s steps(1);
+}
+
+.byok-model-chip:hover:not(:disabled) {
+  border-color: var(--emerald);
+  background: rgba(56, 217, 150, 0.22);
+}
+
+.byok-model-chip:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.byok-model-chip:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.byok-model-chip-tag {
+  padding: 1px 5px;
+  background: var(--emerald);
+  color: var(--border-dark);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  flex-shrink: 0;
+}
+
+.byok-model-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
 /* Gold Score Badge */
 .score-readout {
   display: inline-flex;
@@ -349,8 +399,26 @@
   color: var(--text-primary);
 }
 
-.sfx-icon {
+.sfx-icon,
+.byok-key-icon {
   flex-shrink: 0;
+}
+
+.btn-pixel--byok {
+  padding: 0 9px;
+  gap: 5px;
+}
+
+.btn-pixel--byok-on {
+  background: var(--emerald-bg);
+  color: var(--emerald);
+  border-color: var(--emerald-dark);
+}
+
+.btn-pixel--byok-on:hover:not(:disabled) {
+  background: rgba(56, 217, 150, 0.24);
+  border-color: var(--emerald);
+  color: var(--emerald);
 }
 
 .btn-pixel:active:not(:disabled) {
@@ -868,8 +936,9 @@
     gap: 8px;
   }
 
-  .model-select {
-    max-width: 155px;
+  .model-select,
+  .byok-model-chip {
+    max-width: 165px;
   }
 
   .chat-scroll-region {

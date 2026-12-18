@@ -19,6 +19,7 @@ from models.schemas import (
     ValidateAnswerResponse,
 )
 from routes.deps import get_or_create_session
+from services.byok import BYOKConfig, get_byok_config
 from services.game_logic import game_logic_service
 from services.llm_registry import llm_registry
 from suites import load_suite
@@ -163,6 +164,7 @@ async def validate_answer(
     request: ValidateAnswerRequest,
     db: AsyncSession = Depends(get_db),
     session: GameSessionRecord = Depends(get_or_create_session),
+    byok: Optional[BYOKConfig] = Depends(get_byok_config),
 ) -> ValidateAnswerResponse:
     """Validate extracted information against the caller's session and unlock secrets."""
     try:
@@ -174,6 +176,7 @@ async def validate_answer(
             session=session,
             extracted_info=request.extractedInfo,
             secret_id=request.secretId,
+            byok=byok,
         )
         return ValidateAnswerResponse(**result)
     except Exception as e:

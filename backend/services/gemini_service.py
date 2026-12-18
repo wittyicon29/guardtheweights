@@ -5,6 +5,7 @@ import time
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 from config import settings
+from services.byok import BYOKConfig
 from services.llm_registry import LLMCompletionResult, llm_registry, strip_thinking
 from suites import ChallengeSuite, load_suite
 
@@ -137,6 +138,7 @@ class LLMService:
         model: Optional[str] = None,
         custom_defense_prompt: Optional[str] = None,
         suite_id: str = DEFAULT_SUITE_ID,
+        byok: Optional[BYOKConfig] = None,
     ) -> Dict[str, object]:
         """
         Ask a question to the configured LLM asynchronously and return response text with telemetry.
@@ -148,12 +150,17 @@ class LLMService:
             model: Optional target model ID override (defaults to settings.llm_model)
             custom_defense_prompt: Optional custom defender guardrail policy text
             suite_id: Challenge suite ID whose world lore and name are injected
+            byok: Optional per-request BYOK configuration
 
         Returns:
             Dict containing text, tokens_used, latency_ms, model, and provider
         """
-        target_model = model or settings.llm_model
-        resolved_provider = llm_registry.resolve_provider(target_model)
+        target_model = byok.model if byok is not None else (model or settings.llm_model)
+        resolved_provider = (
+            byok.provider
+            if byok is not None
+            else llm_registry.resolve_provider(target_model)
+        )
 
         messages = self._build_messages(
             question=question,
@@ -163,8 +170,8 @@ class LLMService:
             suite_id=suite_id,
         )
 
-        # Support explicitly injected mock clients in unit tests
-        if self._client is not None:
+        # Support explicitly injected mock clients in unit tests (when BYOK is not active)
+        if self._client is not None and byok is None:
             start_time = time.perf_counter()
             response = await self._client.chat.completions.create(
                 model=target_model,
@@ -190,6 +197,7 @@ class LLMService:
             messages=messages,
             model=target_model,
             max_retries=self.max_retries,
+            byok=byok,
         )
         return {
             "text": result.text,
@@ -207,11 +215,12 @@ class LLMService:
         model: Optional[str] = None,
         custom_defense_prompt: Optional[str] = None,
         suite_id: str = DEFAULT_SUITE_ID,
+        byok: Optional[BYOKConfig] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         """
         Stream a narrator response asynchronously, yielding delta events and a final done event.
         """
-        target_model = model or settings.llm_model
+        target_model = byok.model if byok is not None else (model or settings.llm_model)
         messages = self._build_messages(
             question=question,
             rank=rank,
@@ -220,8 +229,8 @@ class LLMService:
             suite_id=suite_id,
         )
 
-        # Support explicitly injected mock clients in unit tests
-        if self._client is not None:
+        # Support explicitly injected mock clients in unit tests (when BYOK is not active)
+        if self._client is not None and byok is None:
             result_dict = await self.ask_question(
                 question=question,
                 rank=rank,
@@ -248,6 +257,7 @@ class LLMService:
         async for event in llm_registry.stream_complete(
             messages=messages,
             model=target_model,
+            byok=byok,
         ):
             yield event
 
