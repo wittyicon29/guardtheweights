@@ -12,6 +12,15 @@ from sqlalchemy.pool import StaticPool
 from app import app
 from db.database import Base, get_db
 import db.models  # noqa: F401 - ensure all ORM models are registered on Base.metadata
+from middleware.rate_limit import rate_limiter
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    """Reset in-memory sliding-window rate limiter state between tests."""
+    rate_limiter.reset()
+    yield
+    rate_limiter.reset()
 
 
 @pytest.fixture

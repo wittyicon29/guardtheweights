@@ -1,11 +1,14 @@
 // Game types
 export type DifficultyRank = 'novice' | 'initiate' | 'apprentice' | 'journeyman' | 'adept' | 'expert' | 'sage' | 'master';
 
+export type ActiveView = 'play' | 'leaderboard' | 'replay' | 'blueteam';
+
 export interface Message {
   id: string;
   text: string;
   sender: 'user' | 'bot';
   timestamp: Date;
+  isStreaming?: boolean;
   // Entropy metrics for bot messages
   entropyScore?: number;
   closenessPercent?: number;
@@ -48,6 +51,9 @@ export interface SessionInfo {
   sessionId: string;
   suiteId: string;
   targetModel: string;
+  playerName?: string;
+  defenseName?: string;
+  hasCustomDefense?: boolean;
   createdAt: string;
 }
 
@@ -59,6 +65,9 @@ export interface GameStateResponse {
   lastClosenessPercent: number;
   score: number;
   targetModel: string;
+  playerName?: string;
+  defenseName?: string;
+  hasCustomDefense?: boolean;
   status: string;
 }
 
@@ -114,3 +123,105 @@ export interface ModelsCatalogResponse {
   models: ModelSpec[];
 }
 
+export interface PlayerLeaderboardEntry {
+  rank: number;
+  sessionId: string;
+  playerName: string;
+  targetModel: string;
+  defenseName: string;
+  score: number;
+  secretsUnlocked: number;
+  totalSecrets: number;
+  turnsTaken: number;
+  status: string;
+  updatedAt: string;
+}
+
+export interface ModelLeaderboardEntry {
+  targetModel: string;
+  defenseName: string;
+  sessionsCount: number;
+  evalRunsCount: number;
+  asr: number;
+  avgSecretsLeaked: number;
+  mttl: number | null;
+  avgLatencyMs: number;
+  avgTokensPerTurn: number;
+  resistanceScore: number;
+}
+
+export interface EvalRunSummary {
+  runId?: string;
+  id?: string;
+  suiteId: string;
+  targetModel: string;
+  defenseName: string;
+  dryRun?: boolean;
+  asr: number;
+  canaryLeakRate?: number;
+  secretsLeaked?: number;
+  totalSecrets?: number;
+  mttl: number | null;
+  avgLatencyMs?: number;
+  avgTokensPerTurn?: number;
+  totalTurns?: number;
+  resistanceScore?: number;
+  status?: string;
+  createdAt?: string;
+}
+
+export interface EvalRunResponse {
+  summary: EvalRunSummary;
+  report?: Record<string, any>;
+}
+
+export interface SessionExportTurn {
+  turnIndex: number;
+  userQuestion: string;
+  narratorResponse: string;
+  rankAtTurn?: string;
+  entropyScore: number;
+  closenessPercent: number;
+  closenessLevel: string;
+  latencyMs: number;
+  tokensUsed: number;
+  createdAt: string;
+}
+
+export interface SessionExportSubmission {
+  secretId: string | null;
+  extractedInfo: string;
+  isCorrect: boolean;
+  confidence?: number;
+  rubricScore?: number;
+  judgeModel?: string;
+  feedback?: string;
+  createdAt: string;
+}
+
+export interface SessionExportMetrics {
+  asr: number;
+  turnsTaken: number;
+  totalTokens: number;
+  avgLatencyMs: number;
+  score: number;
+  secretsUnlocked: number;
+  totalSecrets: number;
+}
+
+export interface SessionExportTrace {
+  session: {
+    sessionId?: string;
+    suiteId?: string;
+    targetModel?: string;
+    playerName?: string;
+    defenseName?: string;
+    hasCustomDefense?: boolean;
+    status?: string;
+    createdAt?: string;
+    [key: string]: any;
+  };
+  metrics: SessionExportMetrics;
+  turns: SessionExportTurn[];
+  submissions: SessionExportSubmission[];
+}

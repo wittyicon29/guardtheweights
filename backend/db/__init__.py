@@ -1,5 +1,5 @@
 from .database import Base, engine, AsyncSessionLocal, init_db, get_db
-from .models import GameSessionRecord, TurnRecord, SubmissionRecord
+from .models import GameSessionRecord, TurnRecord, SubmissionRecord, EvalRunRecord
 
 __all__ = [
     "Base",
@@ -10,4 +10,5 @@ __all__ = [
     "GameSessionRecord",
     "TurnRecord",
     "SubmissionRecord",
+    "EvalRunRecord",
 ]

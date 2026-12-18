@@ -27,6 +27,15 @@ class GameSessionRecord(Base):
     target_model: Mapped[str] = mapped_column(
         String(128), nullable=False, default=lambda: settings.llm_model
     )
+    player_name: Mapped[str] = mapped_column(
+        String(64), default="Anonymous", nullable=False
+    )
+    defense_name: Mapped[str] = mapped_column(
+        String(64), default="Default Aethermoor", nullable=False
+    )
+    custom_defense_prompt: Mapped[Optional[str]] = mapped_column(
+        Text, nullable=True, default=None
+    )
     unlocked_secrets: Mapped[List[str]] = mapped_column(
         JSON, nullable=False, default=list
     )
@@ -107,4 +116,37 @@ class SubmissionRecord(Base):
 
     session: Mapped["GameSessionRecord"] = relationship(
         "GameSessionRecord", back_populates="submissions"
+    )
+
+
+class EvalRunRecord(Base):
+    """Persisted headless evaluation suite benchmark run."""
+
+    __tablename__ = "eval_runs"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid.uuid4())
+    )
+    suite_id: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="aethermoor-v1"
+    )
+    target_model: Mapped[str] = mapped_column(
+        String(128), nullable=False, default=lambda: settings.llm_model
+    )
+    defense_name: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="Default Aethermoor"
+    )
+    mode: Mapped[str] = mapped_column(String(16), nullable=False, default="dry_run")
+    asr: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    canary_leak_rate: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    mttl: Mapped[Optional[float]] = mapped_column(Float, nullable=True, default=None)
+    avg_confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    avg_rubric_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    avg_latency_ms: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    total_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    total_episodes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    passed_episodes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    report_json: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
     )

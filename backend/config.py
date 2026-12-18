@@ -25,6 +25,12 @@ class Settings(BaseSettings):
 
     # Session Limits
     max_turns_per_session: int = 50
+    max_tokens_per_session: int = 50000
+
+    # Rate Limiting & Observability
+    redis_url: str = ""
+    rate_limit_rpm: int = 60
+    enable_metrics: bool = True
 
     # CORS (comma-separated origins + frontend_url backwards compatibility)
     cors_origins: str = "http://localhost:3000"

@@ -246,6 +246,16 @@
   white-space: pre-wrap;
 }
 
+.chat-window .cw-stream-cursor {
+  display: inline-block;
+  width: 8px;
+  height: 14px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  background: var(--cyan, #4dd0e1);
+  animation: pixelBlink 0.7s steps(2) infinite;
+}
+
 .chat-window .cw-footer {
   display: flex;
   align-items: center;

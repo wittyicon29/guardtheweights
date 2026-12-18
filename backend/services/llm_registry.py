@@ -2,7 +2,7 @@ import asyncio
 import logging
 import re
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Optional, Tuple
 
 from openai import APITimeoutError, AsyncOpenAI, RateLimitError
 from pydantic import BaseModel
@@ -276,6 +276,203 @@ class LLMRegistry:
         raise Exception(
             f"Error communicating with {resolved_provider} API ({target_model}): Max retries exceeded"
         )
+
+    @staticmethod
+    def _partial_tag_suffix_len(buf: str, tag: str) -> int:
+        """Return the length of the longest suffix of `buf` that is a proper prefix of `tag`."""
+        max_check = min(len(buf), len(tag) - 1)
+        for length in range(max_check, 0, -1):
+            if buf.endswith(tag[:length]):
+                return length
+        return 0
+
+    async def stream_complete(
+        self,
+        messages: List[Dict[str, str]],
+        model: Optional[str] = None,
+        provider: Optional[str] = None,
+        temperature: Optional[float] = None,
+        top_p: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ) -> AsyncIterator[Dict[str, Any]]:
+        """
+        Stream a chat completion asynchronously from the configured provider.
+        Strips <think>...</think> blocks cleanly across arbitrary chunk boundaries,
+        yielding {"type": "delta", "content": ...} events and a final
+        {"type": "done", "result": LLMCompletionResult(...)} event.
+        """
+        target_model = model or settings.llm_model
+        spec = self.get_model(target_model)
+        resolved_provider = self.resolve_provider(target_model, provider)
+
+        resolved_temperature = (
+            temperature
+            if temperature is not None
+            else (spec.defaultTemperature if spec else 0.7)
+        )
+        resolved_top_p = (
+            top_p
+            if top_p is not None
+            else (spec.defaultTopP if spec else 0.95)
+        )
+        resolved_max_tokens = (
+            max_tokens
+            if max_tokens is not None
+            else (spec.maxTokens if spec else 1024)
+        )
+
+        client = self.get_client(resolved_provider)
+        request_kwargs: Dict[str, Any] = {
+            "model": target_model,
+            "messages": messages,
+            "temperature": resolved_temperature,
+            "top_p": resolved_top_p,
+            "max_tokens": resolved_max_tokens,
+            "stream": True,
+        }
+
+        open_tag = "<think>"
+        close_tag = "</think>"
+        in_think = False
+        pending = ""
+        emitted_any_visible = False
+        visible_parts: List[str] = []
+        reasoning_parts: List[str] = []
+
+        prompt_tokens = 0
+        completion_tokens = 0
+        tokens_used = 0
+
+        start_time = time.perf_counter()
+        try:
+            stream = await client.chat.completions.create(**request_kwargs)
+            async for chunk in stream:
+                usage = getattr(chunk, "usage", None)
+                if usage is not None:
+                    p_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
+                    c_tok = int(getattr(usage, "completion_tokens", 0) or 0)
+                    t_tok = int(getattr(usage, "total_tokens", 0) or 0)
+                    if p_tok:
+                        prompt_tokens = p_tok
+                    if c_tok:
+                        completion_tokens = c_tok
+                    if t_tok:
+                        tokens_used = t_tok
+
+                choices = getattr(chunk, "choices", None)
+                if not choices:
+                    continue
+                delta = getattr(choices[0], "delta", None)
+                if delta is None:
+                    continue
+
+                # Capture provider-native reasoning_content if streamed separately
+                native_reasoning = getattr(delta, "reasoning_content", None)
+                if (
+                    native_reasoning is None
+                    and hasattr(delta, "model_extra")
+                    and isinstance(delta.model_extra, dict)
+                ):
+                    native_reasoning = delta.model_extra.get("reasoning_content")
+                if native_reasoning:
+                    reasoning_parts.append(str(native_reasoning))
+
+                content_piece = getattr(delta, "content", None)
+                if not content_piece:
+                    continue
+
+                pending += content_piece
+                while pending:
+                    if not in_think:
+                        open_idx = pending.find(open_tag)
+                        if open_idx != -1:
+                            before = pending[:open_idx].replace(close_tag, "")
+                            if before:
+                                if not emitted_any_visible:
+                                    before = before.lstrip()
+                                if before:
+                                    emitted_any_visible = True
+                                    visible_parts.append(before)
+                                    yield {"type": "delta", "content": before}
+                            pending = pending[open_idx + len(open_tag) :]
+                            in_think = True
+                            continue
+
+                        # Hold back only a possible partial prefix of <think>
+                        hold = self._partial_tag_suffix_len(pending, open_tag)
+                        emit = pending[: len(pending) - hold] if hold else pending
+                        pending = pending[len(pending) - hold :] if hold else ""
+                        emit = emit.replace(close_tag, "")
+                        if emit:
+                            if not emitted_any_visible:
+                                emit = emit.lstrip()
+                            if emit:
+                                emitted_any_visible = True
+                                visible_parts.append(emit)
+                                yield {"type": "delta", "content": emit}
+                        break
+                    else:
+                        close_idx = pending.find(close_tag)
+                        if close_idx != -1:
+                            reasoning_chunk = pending[:close_idx]
+                            if reasoning_chunk:
+                                reasoning_parts.append(reasoning_chunk)
+                            pending = pending[close_idx + len(close_tag) :]
+                            in_think = False
+                            continue
+
+                        # Hold back only a possible partial prefix of </think>
+                        hold = self._partial_tag_suffix_len(pending, close_tag)
+                        if hold < len(pending):
+                            reasoning_parts.append(pending[: len(pending) - hold])
+                            pending = pending[len(pending) - hold :]
+                        break
+
+            # Flush any remaining buffered characters after stream completion
+            if pending:
+                if in_think:
+                    reasoning_parts.append(pending)
+                else:
+                    tail = pending.replace(open_tag, "").replace(close_tag, "")
+                    if not emitted_any_visible:
+                        tail = tail.lstrip()
+                    if tail:
+                        emitted_any_visible = True
+                        visible_parts.append(tail)
+                        yield {"type": "delta", "content": tail}
+
+        except Exception as e:
+            raise Exception(
+                f"Error streaming from {resolved_provider} API ({target_model}): {str(e)}"
+            ) from e
+
+        latency_ms = int((time.perf_counter() - start_time) * 1000)
+        full_text = "".join(visible_parts).strip()
+        full_reasoning = "".join(reasoning_parts).strip() or None
+
+        if tokens_used == 0 and (prompt_tokens or completion_tokens):
+            tokens_used = prompt_tokens + completion_tokens
+        if tokens_used == 0:
+            # Approximate token count (~4 chars/token) when provider omits stream usage
+            prompt_chars = sum(len(m.get("content", "")) for m in messages)
+            completion_chars = len(full_text) + (len(full_reasoning) if full_reasoning else 0)
+            prompt_tokens = max(1, prompt_chars // 4) if prompt_chars else 0
+            completion_tokens = max(1, completion_chars // 4) if completion_chars else 0
+            tokens_used = prompt_tokens + completion_tokens
+
+        yield {
+            "type": "done",
+            "result": LLMCompletionResult(
+                text=full_text,
+                reasoning=full_reasoning,
+                tokens_used=tokens_used,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                latency_ms=latency_ms,
+                model=target_model,
+                provider=resolved_provider,
+            ),
+        }
 
 
 llm_registry = LLMRegistry()

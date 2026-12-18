@@ -160,7 +160,10 @@ export function ChatWindow({
                   )}
                 </div>
 
-                <div className="cw-text">{message.text}</div>
+                <div className="cw-text">
+                  {message.text}
+                  {message.isStreaming && <span className="cw-stream-cursor" aria-hidden="true" />}
+                </div>
 
                 <div className="cw-footer">
                   <span className="cw-time">
@@ -189,7 +192,7 @@ export function ChatWindow({
           })
         )}
 
-        {loading && messages.length > 0 && (
+        {loading && messages.length > 0 && !messages.some(m => m.isStreaming) && (
           <div className="cw-message cw-message-bot cw-message-loading">
             <div className="cw-sender-row">
               <PixelNarratorSprite size={16} mood="thinking" />

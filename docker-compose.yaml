@@ -18,6 +18,19 @@ services:
       start_period: 10s
     restart: always
 
+  redis:
+    image: redis:7-alpine
+    container_name: guardtheweights-redis
+    networks:
+      - guardtheweights-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    restart: always
+
   backend:
     build:
       context: ./backend
@@ -31,8 +44,11 @@ services:
       - PYTHONUNBUFFERED=1
       - PYTHONDONTWRITEBYTECODE=1
       - DATABASE_URL=${DATABASE_URL:-postgresql+asyncpg://guardtheweights:guardtheweights@postgres:5432/guardtheweights}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
     depends_on:
       postgres:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     networks:
       - guardtheweights-network

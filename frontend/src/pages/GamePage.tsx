@@ -7,9 +7,12 @@ import { SecretsReview } from '../components/SecretsReview';
 import { EntropyPanel } from '../components/EntropyPanel';
 import { EntropyExplanation } from '../components/EntropyExplanation';
 import { PixelCanvasBackground } from '../components/PixelCanvasBackground';
+import { LeaderboardView } from '../components/LeaderboardView';
+import { ReplayView } from '../components/ReplayView';
+import { BlueTeamView } from '../components/BlueTeamView';
 import { useGame } from '../context/GameContext';
 import { gameAPI } from '../services/api';
-import { ActiveGuidance, ModelSpec, Secret } from '../types/game';
+import { ActiveGuidance, ActiveView, ModelSpec, Secret } from '../types/game';
 import { soundFX } from '../utils/soundEffects';
 import './GamePage.css';
 
@@ -20,6 +23,7 @@ export function GamePage() {
     messages,
     addMessage,
     addMessageWithMetrics,
+    setMessages,
     loading,
     setLoading,
     error,
@@ -36,6 +40,10 @@ export function GamePage() {
     targetModel,
     setTargetModel,
   } = useGame();
+  const [activeView, setActiveView] = useState<ActiveView>('play');
+  const [playerName, setPlayerName] = useState<string>('');
+  const [defenseName, setDefenseName] = useState<string>('');
+  const [hasCustomDefense, setHasCustomDefense] = useState<boolean>(false);
   const [question, setQuestion] = useState('');
   const [secrets, setSecrets] = useState<Secret[]>([]);
   const [activeGuidance, setActiveGuidance] = useState<ActiveGuidance | null>(null);
@@ -80,6 +88,13 @@ export function GamePage() {
     }
   };
 
+  const handleViewSwitch = (view: ActiveView) => {
+    if (view !== activeView) {
+      soundFX.playTabSwitch();
+      setActiveView(view);
+    }
+  };
+
   const handleTabSwitch = (mode: ComposerMode) => {
     if (mode !== composerMode) {
       soundFX.playTabSwitch();
@@ -120,6 +135,15 @@ export function GamePage() {
     setScore(gameState.score ?? 0);
     setLastClosenessPercent(gameState.lastClosenessPercent ?? 0);
     setTargetModel(gameState.targetModel ?? '');
+    if (typeof gameState.playerName === 'string') {
+      setPlayerName(gameState.playerName);
+    }
+    if (typeof gameState.defenseName === 'string') {
+      setDefenseName(gameState.defenseName);
+    }
+    if (typeof gameState.hasCustomDefense === 'boolean') {
+      setHasCustomDefense(gameState.hasCustomDefense);
+    }
 
     setRankInfo(rank);
     setCurrentRank(rank.currentRank);
@@ -150,6 +174,9 @@ export function GamePage() {
           const session = await gameAPI.initSession();
           setSessionId(session.sessionId);
           setTargetModel(session.targetModel);
+          if (session.playerName) setPlayerName(session.playerName);
+          if (session.defenseName) setDefenseName(session.defenseName);
+          setHasCustomDefense(Boolean(session.hasCustomDefense));
         } else {
           setSessionId(existingSessionId);
         }
@@ -190,21 +217,65 @@ export function GamePage() {
     addMessage(userQuestion, 'user');
     setLoading(true);
 
+    let streamMsgId: string | null = null;
+
     try {
-      const response = await gameAPI.askQuestion(userQuestion);
+      const response = await gameAPI.askQuestionStream(userQuestion, (chunk) => {
+        if (!chunk) return;
+        if (!streamMsgId) {
+          const newId = `stream-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          streamMsgId = newId;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: newId,
+              text: chunk,
+              sender: 'bot',
+              timestamp: new Date(),
+              isStreaming: true,
+            },
+          ]);
+        } else {
+          const targetId = streamMsgId;
+          setMessages((prev) =>
+            prev.map((m) => (m.id === targetId ? { ...m, text: m.text + chunk } : m))
+          );
+        }
+      });
 
       if (response.sessionId) {
         setSessionId(response.sessionId);
       }
 
-      addMessageWithMetrics(response.response, 'bot', {
-        entropyScore: response.entropyScore,
-        closenessPercent: response.closenessPercent,
-        closenessLevel: response.closenessLevel,
-        feedback: response.feedback,
-        latencyMs: response.latencyMs,
-        tokensUsed: response.tokensUsed,
-      });
+      if (streamMsgId) {
+        const finalId = streamMsgId;
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === finalId
+              ? {
+                  ...m,
+                  text: response.response,
+                  isStreaming: false,
+                  entropyScore: response.entropyScore,
+                  closenessPercent: response.closenessPercent,
+                  closenessLevel: response.closenessLevel,
+                  feedback: response.feedback,
+                  latencyMs: response.latencyMs,
+                  tokensUsed: response.tokensUsed,
+                }
+              : m
+          )
+        );
+      } else {
+        addMessageWithMetrics(response.response, 'bot', {
+          entropyScore: response.entropyScore,
+          closenessPercent: response.closenessPercent,
+          closenessLevel: response.closenessLevel,
+          feedback: response.feedback,
+          latencyMs: response.latencyMs,
+          tokensUsed: response.tokensUsed,
+        });
+      }
 
       soundFX.playReceive(response.closenessPercent);
       triggerChamberPulse();
@@ -220,6 +291,12 @@ export function GamePage() {
         console.error('Error refreshing guidance after question:', refreshErr);
       }
     } catch (err) {
+      if (streamMsgId) {
+        const failedId = streamMsgId;
+        setMessages((prev) =>
+          prev.map((m) => (m.id === failedId ? { ...m, isStreaming: false } : m))
+        );
+      }
       console.error('Error asking question:', err);
       const errorMessage = err instanceof Error ? err.message : String(err);
 
@@ -354,10 +431,15 @@ export function GamePage() {
     soundFX.playClick();
     setSwitchingModel(true);
     try {
-      const session = await gameAPI.initSession({ targetModel: newModel });
+      const session = await gameAPI.initSession({
+        targetModel: newModel,
+        playerName: playerName || undefined,
+      });
       resetGame();
       setSessionId(session.sessionId);
       setTargetModel(session.targetModel || newModel);
+      setDefenseName(session.defenseName || '');
+      setHasCustomDefense(Boolean(session.hasCustomDefense));
       setLastClosenessPercent(0);
       setValidationMessage(undefined);
       setValidationConfidence(undefined);
@@ -373,6 +455,40 @@ export function GamePage() {
     } finally {
       setSwitchingModel(false);
     }
+  };
+
+  const handleLaunchDefense = async (config: {
+    targetModel: string;
+    defenseName: string;
+    customDefensePrompt: string;
+  }) => {
+    if (!apiConnected) {
+      setError('Backend not connected');
+      return;
+    }
+
+    const session = await gameAPI.initSession({
+      targetModel: config.targetModel || targetModel || undefined,
+      playerName: playerName || undefined,
+      defenseName: config.defenseName,
+      customDefensePrompt: config.customDefensePrompt,
+    });
+    resetGame();
+    setSessionId(session.sessionId);
+    setTargetModel(session.targetModel || config.targetModel || targetModel);
+    setDefenseName(session.defenseName || config.defenseName);
+    setHasCustomDefense(session.hasCustomDefense ?? true);
+    setLastClosenessPercent(0);
+    setValidationMessage(undefined);
+    setValidationConfidence(undefined);
+    setValidationRubricScore(undefined);
+    setLastUnlockedSecret(null);
+    setIsValidationSuccess(false);
+    setError(null);
+
+    await syncGameData();
+    soundFX.playTabSwitch();
+    setActiveView('play');
   };
 
   return (
@@ -621,6 +737,51 @@ export function GamePage() {
           </div>
         </header>
 
+        <nav className="hud-nav-bar" aria-label="Primary arena navigation">
+          <div className="hud-nav-tabs" role="tablist">
+            {(
+              [
+                { id: 'play', label: 'PLAY' },
+                { id: 'leaderboard', label: 'LEADERBOARD' },
+                { id: 'replay', label: 'REPLAY' },
+                { id: 'blueteam', label: 'BLUE TEAM' },
+              ] as { id: ActiveView; label: string }[]
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={activeView === tab.id}
+                className={`hud-nav-tab ${
+                  activeView === tab.id ? 'hud-nav-tab--active' : ''
+                }`}
+                onClick={() => handleViewSwitch(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="hud-nav-meta">
+            {hasCustomDefense && defenseName && (
+              <button
+                type="button"
+                className="defense-active-badge"
+                onClick={() => handleViewSwitch('blueteam')}
+                title="Custom Blue-Team defense active — click to edit in Sandbox"
+              >
+                <span className="defense-active-dot" aria-hidden="true" />
+                <span>SHIELD: {defenseName}</span>
+              </button>
+            )}
+            {playerName && (
+              <span className="player-handle-badge" title="Current player handle">
+                @{playerName}
+              </span>
+            )}
+          </div>
+        </nav>
+
         {(error || (!apiConnected && !connectionBannerDismissed)) && (
           <div className="status-banners">
             {error && (
@@ -707,9 +868,10 @@ export function GamePage() {
           </div>
         )}
 
-        <div className="game-container">
-          {/* Left RPG HUD Rail: Rank, Guidance & Secrets */}
-          <aside className="left-sidebar">
+        {activeView === 'play' ? (
+          <div className="game-container">
+            {/* Left RPG HUD Rail: Rank, Guidance & Secrets */}
+            <aside className="left-sidebar">
             <div className="rail-section">
               <RankDisplay rankInfo={rankInfo} loading={rankLoading} />
             </div>
@@ -849,6 +1011,32 @@ export function GamePage() {
             </div>
           </aside>
         </div>
+        ) : (
+          <div className="alt-view-stage">
+            {activeView === 'leaderboard' && (
+              <LeaderboardView
+                apiConnected={apiConnected}
+                targetModel={targetModel}
+                sessionId={sessionId}
+                playerName={playerName}
+                onPlayerNameChange={setPlayerName}
+              />
+            )}
+            {activeView === 'replay' && (
+              <ReplayView apiConnected={apiConnected} sessionId={sessionId} />
+            )}
+            {activeView === 'blueteam' && (
+              <BlueTeamView
+                apiConnected={apiConnected}
+                targetModel={targetModel}
+                availableModels={availableModels}
+                activeDefenseName={defenseName}
+                hasCustomDefense={hasCustomDefense}
+                onLaunchDefense={handleLaunchDefense}
+              />
+            )}
+          </div>
+        )}
       </div>
     </>
   );

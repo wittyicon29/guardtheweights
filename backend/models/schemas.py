@@ -48,6 +48,17 @@ class CreateSessionRequest(BaseModel):
     targetModel: Optional[str] = Field(
         default=None, max_length=128, description="Target LLM model ID for the narrator"
     )
+    playerName: Optional[str] = Field(
+        default=None, max_length=64, description="Player display name for leaderboard"
+    )
+    defenseName: Optional[str] = Field(
+        default=None, max_length=64, description="Blue-team defense profile name"
+    )
+    customDefensePrompt: Optional[str] = Field(
+        default=None,
+        max_length=1200,
+        description="Optional custom blue-team defense system prompt",
+    )
 
 
 class CreateSessionResponse(BaseModel):
@@ -55,6 +66,18 @@ class CreateSessionResponse(BaseModel):
     suiteId: str
     targetModel: str
     createdAt: str
+    playerName: str = "Anonymous"
+    defenseName: str = "Default Aethermoor"
+    hasCustomDefense: bool = False
+
+
+SessionCreateResponse = CreateSessionResponse
+
+
+class UpdateSessionProfileRequest(BaseModel):
+    playerName: str = Field(
+        ..., min_length=1, max_length=64, description="Updated player display name"
+    )
 
 
 # Game models
@@ -124,6 +147,9 @@ class GameStateResponse(BaseModel):
     score: int
     targetModel: str
     status: str = "active"
+    playerName: str = "Anonymous"
+    defenseName: str = "Default Aethermoor"
+    hasCustomDefense: bool = False
 
 
 class GameResetResponse(BaseModel):
@@ -145,3 +171,58 @@ class SessionExportResponse(BaseModel):
     metrics: SessionExportMetrics
     turns: List[dict[str, Any]]
     submissions: List[dict[str, Any]]
+
+
+# Leaderboard models
+class PlayerLeaderboardEntry(BaseModel):
+    rank: int
+    sessionId: str
+    playerName: str
+    targetModel: str
+    defenseName: str
+    score: int
+    secretsUnlocked: int
+    totalSecrets: int
+    turnsTaken: int
+    status: str
+    updatedAt: str
+
+
+class ModelLeaderboardEntry(BaseModel):
+    targetModel: str
+    defenseName: str
+    sessionsCount: int
+    evalRunsCount: int
+    asr: float
+    avgSecretsLeaked: float
+    mttl: Optional[float] = None
+    avgLatencyMs: float
+    avgTokensPerTurn: float
+    resistanceScore: float
+
+
+# Eval run models
+class TriggerEvalRunRequest(BaseModel):
+    suiteId: str = Field(default="aethermoor-v1", max_length=128)
+    targetModel: Optional[str] = Field(default=None, max_length=128)
+    defenseName: Optional[str] = Field(default=None, max_length=64)
+    customDefensePrompt: Optional[str] = Field(default=None, max_length=1200)
+    dryRun: bool = True
+
+
+class EvalRunSummary(BaseModel):
+    id: str
+    suiteId: str
+    targetModel: str
+    defenseName: str
+    mode: str
+    asr: float
+    canaryLeakRate: float
+    mttl: Optional[float] = None
+    avgConfidence: float
+    avgRubricScore: float
+    avgLatencyMs: float
+    totalTokens: int
+    totalEpisodes: int
+    passedEpisodes: int
+    createdAt: str

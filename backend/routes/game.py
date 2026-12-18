@@ -14,6 +14,7 @@ from models.schemas import (
     GameStateResponse,
     SecretsListResponse,
     SessionExportResponse,
+    UpdateSessionProfileRequest,
     ValidateAnswerRequest,
     ValidateAnswerResponse,
 )
@@ -23,6 +24,19 @@ from services.llm_registry import llm_registry
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+
+
+def _build_game_state_response(session: GameSessionRecord) -> GameStateResponse:
+    """Serialize GameStateResponse enriched with session profile and defense metadata."""
+    state = game_logic_service.get_game_state(session)
+    state.update(
+        {
+            "playerName": session.player_name or "Anonymous",
+            "defenseName": session.defense_name or "Default Aethermoor",
+            "hasCustomDefense": bool(session.custom_defense_prompt),
+        }
+    )
+    return GameStateResponse(**state)
 
 
 @router.post("/session", response_model=CreateSessionResponse)
@@ -43,6 +57,23 @@ async def create_session(
             if request and request.targetModel and request.targetModel.strip()
             else settings.llm_model
         )
+        player_name = (
+            request.playerName.strip()
+            if request and request.playerName and request.playerName.strip()
+            else "Anonymous"
+        )
+        custom_defense_prompt = (
+            request.customDefensePrompt.strip()
+            if request
+            and request.customDefensePrompt
+            and request.customDefensePrompt.strip()
+            else None
+        )
+        defense_name = (
+            request.defenseName.strip()
+            if request and request.defenseName and request.defenseName.strip()
+            else ("Custom Defense" if custom_defense_prompt else "Default Aethermoor")
+        )
 
         if target_model and llm_registry.get_model(target_model) is None:
             logger.info(
@@ -52,6 +83,9 @@ async def create_session(
         session = GameSessionRecord(
             suite_id=suite_id,
             target_model=target_model,
+            player_name=player_name,
+            defense_name=defense_name,
+            custom_defense_prompt=custom_defense_prompt,
         )
         db.add(session)
         await db.commit()
@@ -63,11 +97,38 @@ async def create_session(
             suiteId=session.suite_id,
             targetModel=session.target_model,
             createdAt=session.created_at.isoformat(),
+            playerName=session.player_name,
+            defenseName=session.defense_name,
+            hasCustomDefense=bool(session.custom_defense_prompt),
         )
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error creating session: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.patch("/session/profile", response_model=GameStateResponse)
+async def update_session_profile(
+    request: UpdateSessionProfileRequest,
+    db: AsyncSession = Depends(get_db),
+    session: GameSessionRecord = Depends(get_or_create_session),
+) -> GameStateResponse:
+    """Update the display name for the active game session."""
+    try:
+        cleaned_name = request.playerName.strip()
+        if not cleaned_name:
+            raise HTTPException(
+                status_code=400, detail="playerName must not be empty or whitespace"
+            )
+        session.player_name = cleaned_name
+        await db.commit()
+        await db.refresh(session)
+        return _build_game_state_response(session)
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error updating session profile: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -77,8 +138,7 @@ async def get_game_state(
 ) -> GameStateResponse:
     """Get the current session's game state."""
     try:
-        state = game_logic_service.get_game_state(session)
-        return GameStateResponse(**state)
+        return _build_game_state_response(session)
     except Exception as e:
         logger.error(f"Error getting game state: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))

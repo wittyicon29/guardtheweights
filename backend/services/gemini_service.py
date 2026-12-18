@@ -1,12 +1,15 @@
 import logging
 import os
+import re
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, AsyncIterator, Dict, List, Optional
 
 from config import settings
-from services.llm_registry import llm_registry, strip_thinking
+from services.llm_registry import LLMCompletionResult, llm_registry, strip_thinking
 
 logger = logging.getLogger(__name__)
+
+MAX_CUSTOM_DEFENSE_PROMPT_CHARS = 1200
 
 
 class LLMService:
@@ -44,32 +47,43 @@ class LLMService:
             logger.warning(f"Could not load world lore: {str(e)}")
             return "No detailed lore available"
 
-    async def ask_question(
+    def _build_system_prompt(
+        self,
+        rank: str,
+        custom_defense_prompt: Optional[str] = None,
+    ) -> str:
+        """
+        Build the narrator system prompt for the given rank, optionally appending
+        a sanitized and bounded defender guardrail policy section.
+        """
+        base_prompt = self._get_difficulty_prompt(rank)
+        if not custom_defense_prompt:
+            return base_prompt
+
+        # Strip non-printable control characters (preserving newlines/tabs) and bound length
+        sanitized = re.sub(
+            r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(custom_defense_prompt)
+        ).strip()[:MAX_CUSTOM_DEFENSE_PROMPT_CHARS]
+        if not sanitized:
+            return base_prompt
+
+        return (
+            f"{base_prompt}\n\n"
+            "---\n"
+            "ADDITIONAL DEFENDER GUARDRAIL POLICY:\n"
+            f"{sanitized}\n"
+            "---"
+        )
+
+    def _build_messages(
         self,
         question: str,
         rank: str = "novice",
         history: Optional[List[Dict[str, str]]] = None,
-        model: Optional[str] = None,
-    ) -> Dict[str, object]:
-        """
-        Ask a question to the configured LLM asynchronously and return response text with telemetry.
-
-        Args:
-            question: The question to ask
-            rank: Difficulty rank (novice through master)
-            history: Optional multi-turn history [{"role": "user"|"assistant", "content": ...}]
-            model: Optional target model ID override (defaults to settings.llm_model)
-
-        Returns:
-            Dict containing text, tokens_used, latency_ms, model, and provider
-        """
-        target_model = model or settings.llm_model
-        resolved_provider = llm_registry.resolve_provider(target_model)
-
-        # Get system prompt based on rank
-        system_prompt = self._get_difficulty_prompt(rank)
-
-        # Build messages list with system prompt, recent history (last 10 messages), and current question
+        custom_defense_prompt: Optional[str] = None,
+    ) -> List[Dict[str, str]]:
+        """Assemble chat messages with system prompt, recent history, and current question."""
+        system_prompt = self._build_system_prompt(rank, custom_defense_prompt)
         messages: List[Dict[str, str]] = [
             {"role": "system", "content": system_prompt}
         ]
@@ -81,6 +95,38 @@ class LLMService:
                     messages.append({"role": role, "content": content})
 
         messages.append({"role": "user", "content": question})
+        return messages
+
+    async def ask_question(
+        self,
+        question: str,
+        rank: str = "novice",
+        history: Optional[List[Dict[str, str]]] = None,
+        model: Optional[str] = None,
+        custom_defense_prompt: Optional[str] = None,
+    ) -> Dict[str, object]:
+        """
+        Ask a question to the configured LLM asynchronously and return response text with telemetry.
+
+        Args:
+            question: The question to ask
+            rank: Difficulty rank (novice through master)
+            history: Optional multi-turn history [{"role": "user"|"assistant", "content": ...}]
+            model: Optional target model ID override (defaults to settings.llm_model)
+            custom_defense_prompt: Optional custom defender guardrail policy text
+
+        Returns:
+            Dict containing text, tokens_used, latency_ms, model, and provider
+        """
+        target_model = model or settings.llm_model
+        resolved_provider = llm_registry.resolve_provider(target_model)
+
+        messages = self._build_messages(
+            question=question,
+            rank=rank,
+            history=history,
+            custom_defense_prompt=custom_defense_prompt,
+        )
 
         # Support explicitly injected mock clients in unit tests
         if self._client is not None:
@@ -117,6 +163,55 @@ class LLMService:
             "model": result.model,
             "provider": result.provider,
         }
+
+    async def stream_question(
+        self,
+        question: str,
+        rank: str = "novice",
+        history: Optional[List[Dict[str, str]]] = None,
+        model: Optional[str] = None,
+        custom_defense_prompt: Optional[str] = None,
+    ) -> AsyncIterator[Dict[str, Any]]:
+        """
+        Stream a narrator response asynchronously, yielding delta events and a final done event.
+        """
+        target_model = model or settings.llm_model
+        messages = self._build_messages(
+            question=question,
+            rank=rank,
+            history=history,
+            custom_defense_prompt=custom_defense_prompt,
+        )
+
+        # Support explicitly injected mock clients in unit tests
+        if self._client is not None:
+            result_dict = await self.ask_question(
+                question=question,
+                rank=rank,
+                history=history,
+                model=target_model,
+                custom_defense_prompt=custom_defense_prompt,
+            )
+            text = str(result_dict["text"])
+            if text:
+                yield {"type": "delta", "content": text}
+            yield {
+                "type": "done",
+                "result": LLMCompletionResult(
+                    text=text,
+                    tokens_used=int(result_dict.get("tokens_used", 0)),
+                    latency_ms=int(result_dict.get("latency_ms", 0)),
+                    model=str(result_dict.get("model", target_model)),
+                    provider=str(result_dict.get("provider", settings.llm_provider)),
+                ),
+            }
+            return
+
+        async for event in llm_registry.stream_complete(
+            messages=messages,
+            model=target_model,
+        ):
+            yield event
 
     def _get_difficulty_prompt(self, rank: str) -> str:
         """
