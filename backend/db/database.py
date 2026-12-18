@@ -18,7 +18,8 @@ class Base(DeclarativeBase):
 
 def _normalize_database_url(database_url: str) -> str:
     """Normalize standard postgres:// or postgresql:// URLs for asyncpg, and handle Vercel /tmp SQLite."""
-    if os.getenv("VERCEL") and database_url == "sqlite+aiosqlite:///./guardtheweights.db":
+    is_serverless_ro = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or not os.access(".", os.W_OK))
+    if is_serverless_ro and database_url.startswith("sqlite+aiosqlite:///./"):
         return "sqlite+aiosqlite:////tmp/guardtheweights.db"
     if database_url.startswith("postgres://"):
         return database_url.replace("postgres://", "postgresql+asyncpg://", 1)

@@ -1,8 +1,16 @@
+import os
+from pathlib import Path
+import sys
 from contextlib import asynccontextmanager
+
+_BACKEND_DIR = str(Path(__file__).resolve().parent)
+if _BACKEND_DIR not in sys.path:
+    sys.path.insert(0, _BACKEND_DIR)
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 
 from config import settings
 from db.database import init_db
@@ -59,12 +67,6 @@ app.include_router(models.router, prefix="/api", tags=["models"])
 app.include_router(leaderboard.router, prefix="/api/leaderboard", tags=["leaderboard"])
 app.include_router(evals.router, prefix="/api/eval", tags=["eval"])
 
-
-import os
-from pathlib import Path
-
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 
 _FRONTEND_DIST = os.getenv("FRONTEND_DIST_DIR", "").strip()
 _FRONTEND_PATH = Path(_FRONTEND_DIST) if _FRONTEND_DIST else None
