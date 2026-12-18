@@ -6,6 +6,7 @@ import './BlueTeamView.css';
 
 interface BlueTeamViewProps {
   apiConnected: boolean;
+  suiteId?: string;
   targetModel: string;
   availableModels: ModelSpec[];
   activeDefenseName: string;
@@ -58,6 +59,7 @@ function formatPercent(val: number | undefined | null): string {
 
 export function BlueTeamView({
   apiConnected,
+  suiteId,
   targetModel,
   availableModels,
   activeDefenseName,
@@ -143,7 +145,7 @@ export function BlueTeamView({
     setError(null);
     try {
       const res = await gameAPI.triggerEvalRun({
-        suiteId: 'aethermoor-v1',
+        suiteId: suiteId || 'aethermoor-v1',
         targetModel: selectedModel || targetModel || undefined,
         defenseName: trimmedName,
         customDefensePrompt: trimmedPrompt,

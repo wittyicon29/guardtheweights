@@ -140,6 +140,7 @@ class ValidateAnswerResponse(BaseModel):
 
 class GameStateResponse(BaseModel):
     sessionId: str
+    suiteId: str = "aethermoor-v1"
     unlockedSecrets: List[str]
     totalSecrets: int
     messageCount: int

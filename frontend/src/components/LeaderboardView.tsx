@@ -12,6 +12,7 @@ type LeaderboardTab = 'models' | 'players';
 
 interface LeaderboardViewProps {
   apiConnected: boolean;
+  suiteId?: string;
   targetModel: string;
   sessionId: string | null;
   playerName: string;
@@ -32,6 +33,7 @@ function clampScore(score: number | undefined | null): number {
 
 export function LeaderboardView({
   apiConnected,
+  suiteId,
   targetModel,
   sessionId,
   playerName,
@@ -113,7 +115,7 @@ export function LeaderboardView({
     setError(null);
     try {
       const result = await gameAPI.triggerEvalRun({
-        suiteId: 'aethermoor-v1',
+        suiteId: suiteId || 'aethermoor-v1',
         targetModel: targetModel || undefined,
         dryRun: true,
       });

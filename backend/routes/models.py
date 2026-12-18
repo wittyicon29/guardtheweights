@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from config import settings
 from services.llm_registry import llm_registry
+from suites.loader import list_suites
 
 router = APIRouter()
 
@@ -14,4 +15,13 @@ async def list_models():
         "defaultProvider": settings.llm_provider,
         "judgeModel": settings.judge_model,
         "models": [m.model_dump() for m in llm_registry.list_models()],
+    }
+
+
+@router.get("/suites")
+async def get_suites():
+    """Return available versioned challenge suites and the default suite ID."""
+    return {
+        "defaultSuite": "aethermoor-v1",
+        "suites": list_suites(),
     }

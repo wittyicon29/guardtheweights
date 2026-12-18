@@ -69,10 +69,10 @@ async def _fetch_recent_history(
 
 
 def _compute_entropy_metrics(
-    response_text: str, unlocked_secrets: List[str]
+    response_text: str, session: GameSessionRecord
 ) -> Dict[str, Any]:
-    """Compute entropy and closeness metrics against the next locked secret."""
-    target_secret = game_logic_service.get_target_secret(unlocked_secrets)
+    """Compute entropy and closeness metrics against the session's next locked secret."""
+    target_secret = game_logic_service.get_target_secret_for_session(session)
     if not target_secret:
         return {
             "entropyScore": 0.5,
@@ -117,14 +117,13 @@ async def ask_question(
             history=history,
             model=session.target_model,
             custom_defense_prompt=custom_defense_prompt,
+            suite_id=session.suite_id,
         )
         response_text = str(llm_result["text"])
         latency_ms = int(llm_result.get("latency_ms", 0))
         tokens_used = int(llm_result.get("tokens_used", 0))
 
-        entropy_metrics = _compute_entropy_metrics(
-            response_text, session.unlocked_secrets
-        )
+        entropy_metrics = _compute_entropy_metrics(response_text, session)
 
         # Persist TurnRecord and update session counters
         turn_index = session.message_count + 1
@@ -207,6 +206,7 @@ async def ask_question_stream(
                 history=history,
                 model=session.target_model,
                 custom_defense_prompt=custom_defense_prompt,
+                suite_id=session.suite_id,
             ):
                 event_type = event.get("type")
                 if event_type == "delta":
@@ -219,9 +219,7 @@ async def ask_question_stream(
                     latency_ms = int(result.latency_ms)
                     tokens_used = int(result.tokens_used)
 
-                    entropy_metrics = _compute_entropy_metrics(
-                        response_text, session.unlocked_secrets
-                    )
+                    entropy_metrics = _compute_entropy_metrics(response_text, session)
 
                     turn_index = session.message_count + 1
                     turn_record = TurnRecord(

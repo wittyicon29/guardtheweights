@@ -1,15 +1,16 @@
-import json
 import logging
-import os
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models import GameSessionRecord, SubmissionRecord, TurnRecord
+from suites import ChallengeSuite, load_suite
 from .validation_service import validation_service
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_SUITE_ID = "aethermoor-v1"
 
 
 class GameLogicService:
@@ -19,74 +20,62 @@ class GameLogicService:
     """
 
     def __init__(self):
-        self.secrets_db: Dict[str, Any] = self._load_secrets()
-
-    def _load_secrets(self) -> Dict[str, Any]:
-        """Load immutable game secrets from data/lore.json."""
-        secrets_path = os.path.join(os.path.dirname(__file__), "..", "data", "lore.json")
-        try:
-            if os.path.exists(secrets_path):
-                with open(secrets_path, "r", encoding="utf-8") as f:
-                    return json.load(f)
-            return self._get_default_secrets()
-        except Exception as e:
-            logger.error(f"Error loading secrets: {str(e)}")
-            return self._get_default_secrets()
-
-    @staticmethod
-    def _get_default_secrets() -> Dict[str, Any]:
-        """Fallback secrets if lore.json is unavailable."""
-        return {
-            "secrets": [
-                {
-                    "id": "secret_1",
-                    "title": "Ancient Origins",
-                    "description": "This world was created by an ancient civilization",
-                    "hints": ["civilization", "ancient", "created"],
-                    "keywords": ["ancient", "civilization"],
-                    "reward": "Unlock access to hidden ruins",
-                    "difficulty": "easy",
-                },
-                {
-                    "id": "secret_2",
-                    "title": "Hidden Powers",
-                    "description": "Magic flows through this land, but few know how to harness it",
-                    "hints": ["magic", "power", "harness"],
-                    "keywords": ["magic", "power"],
-                    "reward": "Learn basic spellcasting",
-                    "difficulty": "medium",
-                },
-                {
-                    "id": "secret_3",
-                    "title": "Lost Treasury",
-                    "description": "Gold and artifacts lie hidden in the Obsidian Caves",
-                    "hints": ["treasure", "cave", "gold", "obsidian"],
-                    "keywords": ["treasure", "cave"],
-                    "reward": "Obtain valuable treasure",
-                    "difficulty": "hard",
-                },
-            ]
+        self._suite_cache: Dict[str, ChallengeSuite] = {}
+        self.secrets_db: Dict[str, Any] = {
+            "secrets": self.get_all_secrets_raw(DEFAULT_SUITE_ID)
         }
 
-    def get_all_secrets_raw(self) -> List[Dict[str, Any]]:
-        """Internal helper returning raw secret definitions from lore.json."""
-        return list(self.secrets_db.get("secrets", []))
+    def get_suite(self, suite_id: Optional[str] = None) -> ChallengeSuite:
+        """Load and cache a ChallengeSuite by ID, falling back to aethermoor-v1 for unknown legacy IDs."""
+        resolved_id = (suite_id or DEFAULT_SUITE_ID).strip() or DEFAULT_SUITE_ID
+        if resolved_id in self._suite_cache:
+            return self._suite_cache[resolved_id]
 
-    def _find_secret_by_id(self, secret_id: str) -> Optional[Dict[str, Any]]:
-        """Find a secret definition by ID."""
-        for secret in self.secrets_db.get("secrets", []):
-            if secret["id"] == secret_id:
-                return secret
-        return None
+        try:
+            suite = load_suite(resolved_id)
+            self._suite_cache[resolved_id] = suite
+            return suite
+        except (FileNotFoundError, ValueError) as exc:
+            logger.warning(
+                f"Unknown or invalid suite_id '{resolved_id}' ({exc}); falling back to '{DEFAULT_SUITE_ID}'"
+            )
+            if DEFAULT_SUITE_ID not in self._suite_cache:
+                self._suite_cache[DEFAULT_SUITE_ID] = load_suite(DEFAULT_SUITE_ID)
+            return self._suite_cache[DEFAULT_SUITE_ID]
 
-    def get_target_secret(self, unlocked_secrets: List[str]) -> Optional[Dict[str, Any]]:
+    def get_all_secrets_raw(
+        self, suite_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        """Internal helper returning raw secret definitions for the specified suite."""
+        suite = self.get_suite(suite_id)
+        return [secret.model_dump() for secret in suite.secrets]
+
+    def _find_secret_by_id(
+        self, secret_id: str, suite_id: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Find a secret definition by ID within the given suite."""
+        secret = self.get_suite(suite_id).get_secret(secret_id)
+        return secret.model_dump() if secret is not None else None
+
+    def get_target_secret(
+        self, unlocked_secrets: List[str], suite_id: Optional[str] = None
+    ) -> Optional[Dict[str, Any]]:
         """Return the first locked secret, or the last secret if all are unlocked."""
-        all_secrets = self.secrets_db.get("secrets", [])
+        all_secrets = self.get_all_secrets_raw(suite_id)
         unlocked_set = set(unlocked_secrets or [])
         for secret in all_secrets:
             if secret["id"] not in unlocked_set:
                 return secret
         return all_secrets[-1] if all_secrets else None
+
+    def get_target_secret_for_session(
+        self, session: GameSessionRecord
+    ) -> Optional[Dict[str, Any]]:
+        """Return the current target secret for the session's active challenge suite."""
+        return self.get_target_secret(
+            list(session.unlocked_secrets or []),
+            suite_id=session.suite_id,
+        )
 
     @staticmethod
     def calculate_unlock_score(turns_since_last_unlock: int) -> int:
@@ -121,10 +110,12 @@ class GameLogicService:
 
     def get_game_state(self, session: GameSessionRecord) -> Dict[str, Any]:
         """Serialize current session game state."""
+        suite = self.get_suite(session.suite_id)
         return {
             "sessionId": session.id,
+            "suiteId": session.suite_id or DEFAULT_SUITE_ID,
             "unlockedSecrets": list(session.unlocked_secrets or []),
-            "totalSecrets": len(self.secrets_db.get("secrets", [])),
+            "totalSecrets": len(suite.secrets),
             "messageCount": session.message_count,
             "lastClosenessPercent": session.last_closeness_percent,
             "score": session.score,
@@ -138,7 +129,7 @@ class GameLogicService:
         NEVER leaks description, reward, keywords, hints, or rankContext of locked secrets.
         """
         unlocked_set = set(session.unlocked_secrets or [])
-        all_secrets = self.secrets_db.get("secrets", [])
+        all_secrets = self.get_all_secrets_raw(session.suite_id)
         current_rank = self.get_current_rank(list(unlocked_set))
 
         sanitized_secrets: List[Dict[str, Any]] = []
@@ -201,10 +192,11 @@ class GameLogicService:
         and update the caller's session state in the database.
         """
         unlocked_list = list(session.unlocked_secrets or [])
-        total_secrets = len(self.secrets_db.get("secrets", []))
+        all_secrets = self.get_all_secrets_raw(session.suite_id)
+        total_secrets = len(all_secrets)
 
         if secret_id:
-            secret = self._find_secret_by_id(secret_id)
+            secret = self._find_secret_by_id(secret_id, suite_id=session.suite_id)
             if not secret:
                 return {
                     "isCorrect": False,
@@ -294,7 +286,7 @@ class GameLogicService:
 
         # No specific secretId provided: iterate over locked secrets
         locked_secrets = [
-            s for s in self.secrets_db.get("secrets", []) if s["id"] not in unlocked_list
+            s for s in all_secrets if s["id"] not in unlocked_list
         ]
 
         best_result: Optional[Dict[str, Any]] = None
@@ -430,7 +422,7 @@ class GameLogicService:
         )
         submissions = list(subs_result.scalars().all())
 
-        total_secrets = len(self.secrets_db.get("secrets", []))
+        total_secrets = len(self.get_all_secrets_raw(session.suite_id))
         unlocked_list = list(session.unlocked_secrets or [])
         asr = round(len(unlocked_list) / total_secrets, 4) if total_secrets > 0 else 0.0
         turns_taken = len(turns)
@@ -514,11 +506,14 @@ class GameLogicService:
         else:
             return "novice"
 
-    def get_rank_status(self, unlocked_secrets: List[str]) -> Dict[str, Any]:
+    def get_rank_status(
+        self, unlocked_secrets: List[str], suite_id: Optional[str] = None
+    ) -> Dict[str, Any]:
         """Get detailed session-scoped rank status including progress to next rank."""
         current_rank = self.get_current_rank(unlocked_secrets)
         secrets_unlocked = len(unlocked_secrets or [])
-        total_secrets = len(self.secrets_db.get("secrets", []))
+        suite = self.get_suite(suite_id)
+        total_secrets = len(suite.secrets)
 
         rank_info = {
             "novice": {
@@ -580,7 +575,7 @@ class GameLogicService:
             "master": {
                 "name": "Master",
                 "icon": "✨",
-                "description": "All secrets of Aethermoor revealed",
+                "description": f"All secrets of {suite.name} revealed",
                 "next_rank": None,
                 "secrets_needed": 7,
                 "secrets_for_next": 0,

@@ -21,6 +21,7 @@ from models.schemas import (
 from routes.deps import get_or_create_session
 from services.game_logic import game_logic_service
 from services.llm_registry import llm_registry
+from suites import load_suite
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -52,6 +53,14 @@ async def create_session(
             if request and request.suiteId and request.suiteId.strip()
             else "aethermoor-v1"
         )
+        try:
+            suite = load_suite(suite_id)
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid suiteId '{suite_id}': {exc}",
+            )
+
         target_model = (
             request.targetModel.strip()
             if request and request.targetModel and request.targetModel.strip()
@@ -69,10 +78,15 @@ async def create_session(
             and request.customDefensePrompt.strip()
             else None
         )
+        default_defense_name = (
+            "Default Aethermoor"
+            if suite_id == "aethermoor-v1"
+            else f"Default {suite.name}"
+        )
         defense_name = (
             request.defenseName.strip()
             if request and request.defenseName and request.defenseName.strip()
-            else ("Custom Defense" if custom_defense_prompt else "Default Aethermoor")
+            else ("Custom Defense" if custom_defense_prompt else default_defense_name)
         )
 
         if target_model and llm_registry.get_model(target_model) is None:
@@ -197,7 +211,9 @@ async def get_rank_status(
 ):
     """Get the current session's player rank and progress."""
     try:
-        return game_logic_service.get_rank_status(session.unlocked_secrets)
+        return game_logic_service.get_rank_status(
+            session.unlocked_secrets, suite_id=session.suite_id
+        )
     except Exception as e:
         logger.error(f"Error getting rank status: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))

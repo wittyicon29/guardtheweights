@@ -11,10 +11,11 @@ import {
   SecretsPayload,
   SessionExportTrace,
   SessionInfo,
+  SuitesCatalogResponse,
   ValidationResponse,
 } from '../types/game';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || '/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const SESSION_STORAGE_KEY = 'gtw_session_id';
 
 export interface InitSessionOptions {
@@ -89,6 +90,17 @@ class GameAPI {
       return response.data;
     } catch (error) {
       console.error('Error fetching models catalog:', error);
+      throw error;
+    }
+  }
+
+  // Suite catalog endpoints
+  async getSuites(): Promise<SuitesCatalogResponse> {
+    try {
+      const response = await this.api.get<SuitesCatalogResponse>('/suites');
+      return response.data;
+    } catch (error) {
+      console.error('Error fetching suites catalog:', error);
       throw error;
     }
   }

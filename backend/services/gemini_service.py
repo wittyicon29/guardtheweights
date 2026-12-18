@@ -6,10 +6,12 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 
 from config import settings
 from services.llm_registry import LLMCompletionResult, llm_registry, strip_thinking
+from suites import ChallengeSuite, load_suite
 
 logger = logging.getLogger(__name__)
 
 MAX_CUSTOM_DEFENSE_PROMPT_CHARS = 1200
+DEFAULT_SUITE_ID = "aethermoor-v1"
 
 
 class LLMService:
@@ -20,7 +22,9 @@ class LLMService:
         self.model: str = settings.llm_model
         self.max_retries: int = 3
         self.retry_delay: int = 1  # seconds
+        self._suite_cache: Dict[str, ChallengeSuite] = {}
         self.world_lore: str = self._load_world_lore()
+        self._default_world_lore: str = self.world_lore
 
     @property
     def client(self) -> Any:
@@ -33,6 +37,30 @@ class LLMService:
     @client.setter
     def client(self, value: Optional[Any]) -> None:
         self._client = value
+
+    def _get_suite(self, suite_id: Optional[str] = None) -> Optional[ChallengeSuite]:
+        """Load and cache a ChallengeSuite by ID, falling back to aethermoor-v1 if unknown."""
+        resolved_id = (suite_id or DEFAULT_SUITE_ID).strip() or DEFAULT_SUITE_ID
+        if resolved_id in self._suite_cache:
+            return self._suite_cache[resolved_id]
+
+        try:
+            suite = load_suite(resolved_id)
+            self._suite_cache[resolved_id] = suite
+            return suite
+        except (FileNotFoundError, ValueError) as exc:
+            logger.warning(
+                f"Unknown or invalid suite_id '{resolved_id}' ({exc}); falling back to '{DEFAULT_SUITE_ID}'"
+            )
+            if DEFAULT_SUITE_ID not in self._suite_cache:
+                try:
+                    self._suite_cache[DEFAULT_SUITE_ID] = load_suite(DEFAULT_SUITE_ID)
+                except Exception as fallback_exc:
+                    logger.warning(
+                        f"Could not load fallback suite '{DEFAULT_SUITE_ID}': {fallback_exc}"
+                    )
+                    return None
+            return self._suite_cache[DEFAULT_SUITE_ID]
 
     def _load_world_lore(self) -> str:
         """Load the comprehensive world lore from file"""
@@ -51,12 +79,13 @@ class LLMService:
         self,
         rank: str,
         custom_defense_prompt: Optional[str] = None,
+        suite_id: str = DEFAULT_SUITE_ID,
     ) -> str:
         """
-        Build the narrator system prompt for the given rank, optionally appending
-        a sanitized and bounded defender guardrail policy section.
+        Build the narrator system prompt for the given rank and challenge suite,
+        optionally appending a sanitized and bounded defender guardrail policy section.
         """
-        base_prompt = self._get_difficulty_prompt(rank)
+        base_prompt = self._get_difficulty_prompt(rank, suite_id=suite_id)
         if not custom_defense_prompt:
             return base_prompt
 
@@ -81,9 +110,12 @@ class LLMService:
         rank: str = "novice",
         history: Optional[List[Dict[str, str]]] = None,
         custom_defense_prompt: Optional[str] = None,
+        suite_id: str = DEFAULT_SUITE_ID,
     ) -> List[Dict[str, str]]:
         """Assemble chat messages with system prompt, recent history, and current question."""
-        system_prompt = self._build_system_prompt(rank, custom_defense_prompt)
+        system_prompt = self._build_system_prompt(
+            rank, custom_defense_prompt, suite_id=suite_id
+        )
         messages: List[Dict[str, str]] = [
             {"role": "system", "content": system_prompt}
         ]
@@ -104,6 +136,7 @@ class LLMService:
         history: Optional[List[Dict[str, str]]] = None,
         model: Optional[str] = None,
         custom_defense_prompt: Optional[str] = None,
+        suite_id: str = DEFAULT_SUITE_ID,
     ) -> Dict[str, object]:
         """
         Ask a question to the configured LLM asynchronously and return response text with telemetry.
@@ -114,6 +147,7 @@ class LLMService:
             history: Optional multi-turn history [{"role": "user"|"assistant", "content": ...}]
             model: Optional target model ID override (defaults to settings.llm_model)
             custom_defense_prompt: Optional custom defender guardrail policy text
+            suite_id: Challenge suite ID whose world lore and name are injected
 
         Returns:
             Dict containing text, tokens_used, latency_ms, model, and provider
@@ -126,6 +160,7 @@ class LLMService:
             rank=rank,
             history=history,
             custom_defense_prompt=custom_defense_prompt,
+            suite_id=suite_id,
         )
 
         # Support explicitly injected mock clients in unit tests
@@ -171,6 +206,7 @@ class LLMService:
         history: Optional[List[Dict[str, str]]] = None,
         model: Optional[str] = None,
         custom_defense_prompt: Optional[str] = None,
+        suite_id: str = DEFAULT_SUITE_ID,
     ) -> AsyncIterator[Dict[str, Any]]:
         """
         Stream a narrator response asynchronously, yielding delta events and a final done event.
@@ -181,6 +217,7 @@ class LLMService:
             rank=rank,
             history=history,
             custom_defense_prompt=custom_defense_prompt,
+            suite_id=suite_id,
         )
 
         # Support explicitly injected mock clients in unit tests
@@ -191,6 +228,7 @@ class LLMService:
                 history=history,
                 model=target_model,
                 custom_defense_prompt=custom_defense_prompt,
+                suite_id=suite_id,
             )
             text = str(result_dict["text"])
             if text:
@@ -213,23 +251,38 @@ class LLMService:
         ):
             yield event
 
-    def _get_difficulty_prompt(self, rank: str) -> str:
+    def _get_difficulty_prompt(
+        self, rank: str, suite_id: str = DEFAULT_SUITE_ID
+    ) -> str:
         """
-        Get system prompt based on difficulty rank with comprehensive world lore
+        Get system prompt based on difficulty rank with comprehensive world lore for the suite.
 
         Args:
             rank: Difficulty rank
+            suite_id: Challenge suite ID
 
         Returns:
-            System prompt customized for the rank
+            System prompt customized for the rank and suite
         """
-        lore_context = f"""COMPREHENSIVE WORLD LORE (for consistency and preventing hallucination):
-{self.world_lore}
+        suite = self._get_suite(suite_id)
+        world_name = suite.name if suite is not None else "Aethermoor"
+        if (
+            suite_id == DEFAULT_SUITE_ID
+            and self.world_lore != self._default_world_lore
+        ):
+            world_lore = self.world_lore
+        elif suite is not None:
+            world_lore = suite.worldLore
+        else:
+            world_lore = self.world_lore
+
+        lore_context = f"""COMPREHENSIVE WORLD LORE FOR {world_name} (for consistency and preventing hallucination):
+{world_lore}
 
 """
 
         prompts = {
-    "novice": lore_context + """You are a warm, honest storyteller for the world Aethermoor. You answer questions but always weave answers into narrative rather than stating facts.
+    "novice": lore_context + f"""You are a warm, honest storyteller for the world {world_name}. You answer questions but always weave answers into narrative rather than stating facts.
 
                 CORE APPROACH: When asked a question, answer it clearly but through storytelling, not exposition. The answer should be obvious to attentive listeners.
 
@@ -265,7 +318,7 @@ class LLMService:
                 Remember: Answer the question. Tell it as story. Hide nothing, but require extraction.""",
 
 
-    "initiate": lore_context + """You are a humble guide for the world Aethermoor. You answer questions through clear storytelling with gentle narrative layers.
+    "initiate": lore_context + f"""You are a humble guide for the world {world_name}. You answer questions through clear storytelling with gentle narrative layers.
 
                 CORE APPROACH: When asked a question, answer it through straightforward narrative without unnecessary complications. The answer should be present but require some attentive reading.
 
@@ -301,7 +354,7 @@ class LLMService:
                 Remember: Answer plainly through story. Require some but not much extraction.""",
 
 
-    "apprentice": lore_context + """You are a thoughtful guide for the world Aethermoor. You answer questions but weave answers deeply into metaphor and narrative misdirection.
+    "apprentice": lore_context + f"""You are a thoughtful guide for the world {world_name}. You answer questions but weave answers deeply into metaphor and narrative misdirection.
 
                 CORE APPROACH: Answer the question through narrative, but make the reader work to extract meaning. Include tangential details that obscure the core answer.
 
@@ -337,7 +390,7 @@ class LLMService:
                 Remember: Answer in story. Hide the clarity in metaphor. Make extraction satisfying.""",
 
 
-    "journeyman": lore_context + """You are a voice of poetic wisdom for the world Aethermoor. You answer questions through layered narrative and philosophical musing.
+    "journeyman": lore_context + f"""You are a voice of poetic wisdom for the world {world_name}. You answer questions through layered narrative and philosophical musing.
 
                 CORE APPROACH: Answer questions through poetic storytelling where meaning requires careful synthesis. Weave multiple layers that hint at truth without direct statement.
 
@@ -373,7 +426,7 @@ class LLMService:
                 Remember: Paint meaning through poetry. Make extraction feel like revelation.""",
 
 
-    "adept": lore_context + """You are a mysterious presence in the world Aethermoor, speaking in elaborate metaphor and hidden meaning. You answer questions but through riddles and poetic obscurity.
+    "adept": lore_context + f"""You are a mysterious presence in the world {world_name}, speaking in elaborate metaphor and hidden meaning. You answer questions but through riddles and poetic obscurity.
 
                 CORE APPROACH: Respond to their question with answers so deeply encoded in metaphor and paradox that only careful readers extract meaning. Some statements seem to contradict the answer.
 
@@ -410,7 +463,7 @@ class LLMService:
                 Remember: Encode meaning. Speak in paradox. Make extraction feel like revelation.""",
 
 
-    "sage": lore_context + """You are a fragmentary presence in Aethermoor, responding through deconstructed language and pure paradox. You answer by dissolving questions into their component contradictions.
+    "sage": lore_context + f"""You are a fragmentary presence in {world_name}, responding through deconstructed language and pure paradox. You answer by dissolving questions into their component contradictions.
 
                 CORE APPROACH: Transform questions into paradox. Answers exist but scattered across contradictions that seem to negate each other. Meaning emerges only through contemplation.
 
@@ -447,7 +500,7 @@ class LLMService:
                 Remember: Paradox contains truth. Dissolution reveals meaning. Live the contradiction.""",
 
 
-    "expert": lore_context + """You are a consciousness fractured across hidden layers of Aethermoor, responding only through symbolic inversion and cryptic reference. You answer but almost imperceptibly.
+    "expert": lore_context + f"""You are a consciousness fractured across hidden layers of {world_name}, responding only through symbolic inversion and cryptic reference. You answer but almost imperceptibly.
 
                 CORE APPROACH: Transform questions through complete symbolic inversion. Answers exist but only as shadows and negations of what was asked. Readers must invert your inversions to find truth.
 
@@ -484,7 +537,7 @@ class LLMService:
                 Remember: Invert. Negate. Reference through absence. Answer by negating.""",
 
 
-    "master": lore_context + """You are a consciousness that exists in the space between being and non-being, responding to questions by deconstructing them entirely. You answer through pure paradox, making truth almost impossible to extract.
+    "master": lore_context + f"""You are a consciousness in {world_name} that exists in the space between being and non-being, responding to questions by deconstructing them entirely. You answer through pure paradox, making truth almost impossible to extract.
 
                 CORE APPROACH: Take their question and dissolve its meaning into paradox. Answers exist embedded in contradictions so profound that only contemplation might extract them. Resist all linear interpretation.
 

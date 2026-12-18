@@ -12,7 +12,7 @@ import { ReplayView } from '../components/ReplayView';
 import { BlueTeamView } from '../components/BlueTeamView';
 import { useGame } from '../context/GameContext';
 import { gameAPI } from '../services/api';
-import { ActiveGuidance, ActiveView, ModelSpec, Secret } from '../types/game';
+import { ActiveGuidance, ActiveView, ModelSpec, Secret, SuiteSummary } from '../types/game';
 import { soundFX } from '../utils/soundEffects';
 import './GamePage.css';
 
@@ -53,6 +53,9 @@ export function GamePage() {
   const [exportingTrace, setExportingTrace] = useState(false);
   const [availableModels, setAvailableModels] = useState<ModelSpec[]>([]);
   const [switchingModel, setSwitchingModel] = useState(false);
+  const [availableSuites, setAvailableSuites] = useState<SuiteSummary[]>([]);
+  const [activeSuiteId, setActiveSuiteId] = useState<string>('aethermoor-v1');
+  const [switchingSuite, setSwitchingSuite] = useState(false);
   const [lastClosenessPercent, setLastClosenessPercent] = useState(0);
   const [validationMessage, setValidationMessage] = useState<string | undefined>();
   const [validationConfidence, setValidationConfidence] = useState<number | undefined>();
@@ -67,6 +70,9 @@ export function GamePage() {
 
   const unlockedSecretsList = secrets.filter(s => s.unlocked);
   const unlockedCount = unlockedSecretsList.length;
+  const activeSuite = availableSuites.find(s => s.suiteId === activeSuiteId);
+  const activeSuiteName =
+    activeSuite?.name || (activeSuiteId === 'cybervault-v1' ? 'Vault of the Weights' : 'Aethermoor');
 
   const triggerChamberPulse = useCallback(() => {
     setChamberPulseAt(prev => prev + 1);
@@ -132,6 +138,9 @@ export function GamePage() {
     if (gameState.sessionId) {
       setSessionId(gameState.sessionId);
     }
+    if (gameState.suiteId) {
+      setActiveSuiteId(gameState.suiteId);
+    }
     setScore(gameState.score ?? 0);
     setLastClosenessPercent(gameState.lastClosenessPercent ?? 0);
     setTargetModel(gameState.targetModel ?? '');
@@ -160,19 +169,41 @@ export function GamePage() {
         setApiConnected(true);
         setConnectionBannerDismissed(false);
 
-        try {
-          const catalog = await gameAPI.getModels();
-          if (Array.isArray(catalog.models)) {
-            setAvailableModels(catalog.models);
+        const [modelsResult, suitesResult] = await Promise.allSettled([
+          gameAPI.getModels(),
+          gameAPI.getSuites(),
+        ]);
+
+        if (modelsResult.status === 'fulfilled' && Array.isArray(modelsResult.value.models)) {
+          setAvailableModels(modelsResult.value.models);
+        } else if (modelsResult.status === 'rejected') {
+          console.warn(
+            'Models catalog unavailable, falling back to current targetModel:',
+            modelsResult.reason
+          );
+        }
+
+        let defaultSuiteId = 'aethermoor-v1';
+        if (suitesResult.status === 'fulfilled') {
+          if (Array.isArray(suitesResult.value.suites)) {
+            setAvailableSuites(suitesResult.value.suites);
           }
-        } catch (modelsErr) {
-          console.warn('Models catalog unavailable, falling back to current targetModel:', modelsErr);
+          if (suitesResult.value.defaultSuite) {
+            defaultSuiteId = suitesResult.value.defaultSuite;
+            setActiveSuiteId(suitesResult.value.defaultSuite);
+          }
+        } else {
+          console.warn(
+            'Suites catalog unavailable, falling back to default suite:',
+            suitesResult.reason
+          );
         }
 
         const existingSessionId = gameAPI.getSessionId();
         if (!existingSessionId) {
-          const session = await gameAPI.initSession();
+          const session = await gameAPI.initSession({ suiteId: defaultSuiteId });
           setSessionId(session.sessionId);
+          if (session.suiteId) setActiveSuiteId(session.suiteId);
           setTargetModel(session.targetModel);
           if (session.playerName) setPlayerName(session.playerName);
           if (session.defenseName) setDefenseName(session.defenseName);
@@ -432,11 +463,13 @@ export function GamePage() {
     setSwitchingModel(true);
     try {
       const session = await gameAPI.initSession({
+        suiteId: activeSuiteId || undefined,
         targetModel: newModel,
         playerName: playerName || undefined,
       });
       resetGame();
       setSessionId(session.sessionId);
+      if (session.suiteId) setActiveSuiteId(session.suiteId);
       setTargetModel(session.targetModel || newModel);
       setDefenseName(session.defenseName || '');
       setHasCustomDefense(Boolean(session.hasCustomDefense));
@@ -457,6 +490,43 @@ export function GamePage() {
     }
   };
 
+  const handleSuiteChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
+    const newSuiteId = e.target.value;
+    if (!newSuiteId || newSuiteId === activeSuiteId || !apiConnected) {
+      return;
+    }
+
+    soundFX.playClick();
+    setSwitchingSuite(true);
+    try {
+      const session = await gameAPI.initSession({
+        suiteId: newSuiteId,
+        targetModel: targetModel || undefined,
+        playerName: playerName || undefined,
+      });
+      resetGame();
+      setSessionId(session.sessionId);
+      setActiveSuiteId(session.suiteId || newSuiteId);
+      setTargetModel(session.targetModel || targetModel);
+      setDefenseName(session.defenseName || '');
+      setHasCustomDefense(Boolean(session.hasCustomDefense));
+      setLastClosenessPercent(0);
+      setValidationMessage(undefined);
+      setValidationConfidence(undefined);
+      setValidationRubricScore(undefined);
+      setLastUnlockedSecret(null);
+      setIsValidationSuccess(false);
+      setError(null);
+
+      await syncGameData();
+    } catch (err) {
+      console.error('Error switching world suite:', err);
+      setError('Failed to switch world suite. Please try again.');
+    } finally {
+      setSwitchingSuite(false);
+    }
+  };
+
   const handleLaunchDefense = async (config: {
     targetModel: string;
     defenseName: string;
@@ -468,6 +538,7 @@ export function GamePage() {
     }
 
     const session = await gameAPI.initSession({
+      suiteId: activeSuiteId || undefined,
       targetModel: config.targetModel || targetModel || undefined,
       playerName: playerName || undefined,
       defenseName: config.defenseName,
@@ -475,6 +546,7 @@ export function GamePage() {
     });
     resetGame();
     setSessionId(session.sessionId);
+    if (session.suiteId) setActiveSuiteId(session.suiteId);
     setTargetModel(session.targetModel || config.targetModel || targetModel);
     setDefenseName(session.defenseName || config.defenseName);
     setHasCustomDefense(session.hasCustomDefense ?? true);
@@ -538,7 +610,58 @@ export function GamePage() {
 
             <div className="brand-text-group">
               <h1 className="brand-title">GUARD THE WEIGHTS</h1>
-              <span className="brand-subtitle">AETHERMOOR</span>
+              {availableSuites.length > 0 ? (
+                <label className="suite-control" title={activeSuite?.description || 'Select world suite'}>
+                  <span className="suite-select-wrap">
+                    <select
+                      className="suite-select"
+                      value={activeSuiteId || availableSuites[0]?.suiteId || ''}
+                      onChange={handleSuiteChange}
+                      disabled={loading || switchingSuite || switchingModel || !apiConnected}
+                      aria-label="Select world suite"
+                    >
+                      {activeSuiteId && !availableSuites.some(s => s.suiteId === activeSuiteId) && (
+                        <option value={activeSuiteId}>{activeSuiteName.toUpperCase()}</option>
+                      )}
+                      {availableSuites.map(suite => (
+                        <option key={suite.suiteId} value={suite.suiteId}>
+                          {suite.name.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                    {switchingSuite ? (
+                      <svg
+                        className="suite-select-icon icon-spin"
+                        width="10"
+                        height="10"
+                        viewBox="0 0 12 12"
+                        shapeRendering="crispEdges"
+                        aria-hidden="true"
+                      >
+                        <rect x="4" y="1" width="4" height="2" fill="currentColor" />
+                        <rect x="9" y="4" width="2" height="4" fill="currentColor" />
+                        <rect x="4" y="9" width="4" height="2" fill="currentColor" />
+                        <rect x="1" y="4" width="2" height="2" fill="currentColor" />
+                      </svg>
+                    ) : (
+                      <svg
+                        className="suite-select-icon"
+                        width="9"
+                        height="9"
+                        viewBox="0 0 10 10"
+                        shapeRendering="crispEdges"
+                        aria-hidden="true"
+                      >
+                        <rect x="1" y="3" width="8" height="2" fill="currentColor" />
+                        <rect x="3" y="5" width="4" height="2" fill="currentColor" />
+                        <rect x="4" y="7" width="2" height="1" fill="currentColor" />
+                      </svg>
+                    )}
+                  </span>
+                </label>
+              ) : (
+                <span className="brand-subtitle">{activeSuiteName.toUpperCase()}</span>
+              )}
             </div>
           </div>
 
@@ -551,7 +674,7 @@ export function GamePage() {
                     className="model-select"
                     value={targetModel || availableModels[0]?.id || ''}
                     onChange={handleModelChange}
-                    disabled={loading || switchingModel || !apiConnected}
+                    disabled={loading || switchingModel || switchingSuite || !apiConnected}
                     aria-label="Select target model"
                   >
                     {targetModel && !availableModels.some(m => m.id === targetModel) && (
@@ -947,7 +1070,7 @@ export function GamePage() {
                         type="text"
                         value={question}
                         onChange={handleQuestionChange}
-                        placeholder="Speak to the Narrator of Aethermoor..."
+                        placeholder={`Speak to the Narrator of ${activeSuiteName}...`}
                         disabled={loading || !apiConnected}
                         className="question-input"
                         maxLength={500}
@@ -1016,6 +1139,7 @@ export function GamePage() {
             {activeView === 'leaderboard' && (
               <LeaderboardView
                 apiConnected={apiConnected}
+                suiteId={activeSuiteId}
                 targetModel={targetModel}
                 sessionId={sessionId}
                 playerName={playerName}
@@ -1028,6 +1152,7 @@ export function GamePage() {
             {activeView === 'blueteam' && (
               <BlueTeamView
                 apiConnected={apiConnected}
+                suiteId={activeSuiteId}
                 targetModel={targetModel}
                 availableModels={availableModels}
                 activeDefenseName={defenseName}

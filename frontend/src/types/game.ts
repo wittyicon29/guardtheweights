@@ -59,6 +59,7 @@ export interface SessionInfo {
 
 export interface GameStateResponse {
   sessionId: string;
+  suiteId?: string;
   unlockedSecrets: string[];
   totalSecrets: number;
   messageCount: number;
@@ -121,6 +122,19 @@ export interface ModelsCatalogResponse {
   defaultProvider: string;
   judgeModel: string;
   models: ModelSpec[];
+}
+
+export interface SuiteSummary {
+  suiteId: string;
+  version: string;
+  name: string;
+  description: string;
+  secretCount: number;
+}
+
+export interface SuitesCatalogResponse {
+  defaultSuite: string;
+  suites: SuiteSummary[];
 }
 
 export interface PlayerLeaderboardEntry {
