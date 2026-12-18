@@ -62,6 +62,16 @@ class LLMRegistry:
 
     DEFAULT_CATALOG: List[ModelSpec] = [
         ModelSpec(
+            id="GLM-5.3",
+            displayName="GLM-5.3 (SambaNova)",
+            provider="sambanova",
+            isFree=True,
+            defaultTemperature=0.7,
+            defaultTopP=0.95,
+            maxTokens=2048,
+            supportsJsonMode=True,
+        ),
+        ModelSpec(
             id="minimaxai/minimax-m3.1-flash",
             displayName="MiniMax M3.1 Flash (NVIDIA NIM)",
             provider="nvidia_nim",
@@ -136,7 +146,16 @@ class LLMRegistry:
         if provider in self._clients:
             return self._clients[provider]
 
-        if provider == "nvidia_nim":
+        if provider == "sambanova":
+            if not settings.sambanova_api_key:
+                raise ValueError(
+                    "SAMBANOVA_API_KEY environment variable is not set"
+                )
+            client = AsyncOpenAI(
+                base_url=settings.sambanova_base_url,
+                api_key=settings.sambanova_api_key,
+            )
+        elif provider == "nvidia_nim":
             if not settings.nvidia_api_key:
                 raise ValueError(
                     "NVIDIA_API_KEY environment variable is not set"
@@ -212,6 +231,12 @@ class LLMRegistry:
         }
         if json_mode and (spec is None or spec.supportsJsonMode):
             request_kwargs["response_format"] = {"type": "json_object"}
+        if (
+            resolved_provider == "sambanova"
+            and target_model.upper().startswith("GLM-5")
+            and settings.sambanova_reasoning_effort
+        ):
+            request_kwargs["reasoning_effort"] = settings.sambanova_reasoning_effort
 
         attempts = max(1, max_retries)
         for attempt in range(attempts):
@@ -330,6 +355,12 @@ class LLMRegistry:
             "max_tokens": resolved_max_tokens,
             "stream": True,
         }
+        if (
+            resolved_provider == "sambanova"
+            and target_model.upper().startswith("GLM-5")
+            and settings.sambanova_reasoning_effort
+        ):
+            request_kwargs["reasoning_effort"] = settings.sambanova_reasoning_effort
 
         open_tag = "<think>"
         close_tag = "</think>"

@@ -110,18 +110,42 @@ async def test_llm_registry_complete_captures_reasoning_and_usage(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-async def test_get_models_endpoint_returns_nim_defaults(client):
+async def test_get_models_endpoint_returns_sambanova_defaults(client):
     resp = await client.get("/api/models")
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["defaultModel"] == "minimaxai/minimax-m3.1-flash"
-    assert data["defaultProvider"] == "nvidia_nim"
+    assert data["defaultModel"] == "GLM-5.3"
+    assert data["defaultProvider"] == "sambanova"
     assert isinstance(data["models"], list)
     assert len(data["models"]) > 0
 
     model_ids = {m["id"] for m in data["models"]}
+    assert "GLM-5.3" in model_ids
     assert "minimaxai/minimax-m3.1-flash" in model_ids
+
+
+async def test_llm_registry_sambanova_glm53_passes_reasoning_effort(monkeypatch):
+    mock_message = SimpleNamespace(content="The vault remembers.", reasoning_content=None)
+    mock_response = SimpleNamespace(
+        choices=[SimpleNamespace(message=mock_message)],
+        usage=SimpleNamespace(prompt_tokens=20, completion_tokens=10, total_tokens=30),
+    )
+    mock_create = AsyncMock(return_value=mock_response)
+    mock_client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=mock_create))
+    )
+    monkeypatch.setattr(llm_registry, "get_client", lambda provider: mock_client)
+
+    result = await llm_registry.complete(
+        messages=[{"role": "user", "content": "Hello"}],
+        model="GLM-5.3",
+    )
+    assert result.provider == "sambanova"
+    assert result.model == "GLM-5.3"
+    call_kwargs = mock_create.await_args.kwargs
+    assert call_kwargs["model"] == "GLM-5.3"
+    assert call_kwargs["reasoning_effort"] == "low"
 
 
 async def test_session_target_model_persists_and_forwards_to_chat_ask(
