@@ -63,6 +63,26 @@ class LLMRegistry:
 
     DEFAULT_CATALOG: List[ModelSpec] = [
         ModelSpec(
+            id="llama-3.3-70b-versatile",
+            displayName="Llama 3.3 70B Versatile (Groq)",
+            provider="groq",
+            isFree=True,
+            defaultTemperature=0.7,
+            defaultTopP=0.9,
+            maxTokens=1024,
+            supportsJsonMode=True,
+        ),
+        ModelSpec(
+            id="llama-3.1-8b-instant",
+            displayName="Llama 3.1 8B Instant (Groq)",
+            provider="groq",
+            isFree=True,
+            defaultTemperature=0.7,
+            defaultTopP=0.9,
+            maxTokens=1024,
+            supportsJsonMode=True,
+        ),
+        ModelSpec(
             id="GLM-5.3",
             displayName="GLM-5.3 (SambaNova)",
             provider="sambanova",
@@ -100,16 +120,6 @@ class LLMRegistry:
             defaultTemperature=0.6,
             defaultTopP=0.95,
             maxTokens=1536,
-            supportsJsonMode=True,
-        ),
-        ModelSpec(
-            id="llama-3.3-70b-versatile",
-            displayName="Llama 3.3 70B (Groq)",
-            provider="groq",
-            isFree=True,
-            defaultTemperature=0.7,
-            defaultTopP=0.9,
-            maxTokens=1024,
             supportsJsonMode=True,
         ),
     ]

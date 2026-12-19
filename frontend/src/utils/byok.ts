@@ -19,6 +19,13 @@ export const BYOK_STORAGE_KEY = 'gtw_byok_config';
 
 export const BYOK_PRESETS: BYOKPreset[] = [
   {
+    id: 'groq',
+    buttonLabel: 'GROQ',
+    provider: 'Groq',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'llama-3.3-70b-versatile',
+  },
+  {
     id: 'openai',
     buttonLabel: 'OPENAI',
     provider: 'OpenAI',
@@ -45,13 +52,6 @@ export const BYOK_PRESETS: BYOKPreset[] = [
     provider: 'SambaNova',
     baseUrl: 'https://api.sambanova.ai/v1',
     model: 'GLM-5.3',
-  },
-  {
-    id: 'groq',
-    buttonLabel: 'GROQ',
-    provider: 'Groq',
-    baseUrl: 'https://api.groq.com/openai/v1',
-    model: 'llama-3.3-70b-versatile',
   },
   {
     id: 'together',

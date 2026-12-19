@@ -8,16 +8,14 @@ services:
     autoDeploy: true
     envVars:
       - key: LLM_PROVIDER
-        value: nvidia_nim
+        value: groq
       - key: LLM_MODEL
-        value: minimaxai/minimax-m3.1-flash
+        value: llama-3.3-70b-versatile
       - key: JUDGE_PROVIDER
-        value: nvidia_nim
+        value: groq
       - key: JUDGE_MODEL
-        value: minimaxai/minimax-m3.1-flash
-      - key: NVIDIA_BASE_URL
-        value: https://integrate.api.nvidia.com/v1
-      - key: NVIDIA_API_KEY
+        value: llama-3.3-70b-versatile
+      - key: GROQ_API_KEY
         sync: false
       - key: DATABASE_URL
         value: sqlite+aiosqlite:///./guardtheweights.db

@@ -110,17 +110,20 @@ async def test_llm_registry_complete_captures_reasoning_and_usage(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-async def test_get_models_endpoint_returns_nim_defaults(client):
+async def test_get_models_endpoint_returns_groq_defaults(client):
     resp = await client.get("/api/models")
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["defaultModel"] == "minimaxai/minimax-m3.1-flash"
-    assert data["defaultProvider"] == "nvidia_nim"
+    assert data["defaultModel"] == "llama-3.3-70b-versatile"
+    assert data["defaultProvider"] == "groq"
     assert isinstance(data["models"], list)
     assert len(data["models"]) > 0
+    assert data["models"][0]["id"] == "llama-3.3-70b-versatile"
 
     model_ids = {m["id"] for m in data["models"]}
+    assert "llama-3.3-70b-versatile" in model_ids
+    assert "llama-3.1-8b-instant" in model_ids
     assert "minimaxai/minimax-m3.1-flash" in model_ids
     assert "GLM-5.3" in model_ids
 

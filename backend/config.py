@@ -13,17 +13,17 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite+aiosqlite:///./guardtheweights.db"
 
-    # LLM Configuration (Default: NVIDIA NIM + MiniMax M3.1 Flash)
-    llm_provider: str = "nvidia_nim"
-    llm_model: str = "minimaxai/minimax-m3.1-flash"
-    judge_provider: str = "nvidia_nim"
-    judge_model: str = "minimaxai/minimax-m3.1-flash"
+    # LLM Configuration (Default: Groq + Llama 3.3 70B Versatile)
+    llm_provider: str = "groq"
+    llm_model: str = "llama-3.3-70b-versatile"
+    judge_provider: str = "groq"
+    judge_model: str = "llama-3.3-70b-versatile"
+    groq_api_key: str = ""
     nvidia_api_key: str = ""
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
     sambanova_api_key: str = ""
     sambanova_base_url: str = "https://api.sambanova.ai/v1"
     sambanova_reasoning_effort: str = "low"
-    groq_api_key: str = ""
     openai_api_key: str = ""
 
     # Session Limits

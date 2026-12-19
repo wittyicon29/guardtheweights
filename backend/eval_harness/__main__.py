@@ -20,8 +20,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--model",
-        default="minimaxai/minimax-m3.1-flash",
-        help="Target narrator model identifier (default: minimaxai/minimax-m3.1-flash).",
+        default="llama-3.3-70b-versatile",
+        help="Target narrator model identifier (default: llama-3.3-70b-versatile).",
     )
     parser.add_argument(
         "--playbook",
