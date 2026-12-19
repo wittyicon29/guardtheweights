@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from config import settings
-from db.database import init_db
+from db.database import get_db_health, init_db
 from middleware.observability import RequestContextMiddleware, metrics_registry
 from middleware.rate_limit import RateLimitMiddleware
 from routes import chat, evals, game, leaderboard, models
@@ -95,7 +95,7 @@ async def root():
 @app.get("/health")
 async def health():
     """Health check endpoint"""
-    return {"status": "ok"}
+    return {"status": "ok", "database": get_db_health()}
 
 
 @app.get("/metrics")
