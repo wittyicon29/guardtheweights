@@ -20,8 +20,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--model",
-        default="llama-3.3-70b-versatile",
-        help="Target narrator model identifier (default: llama-3.3-70b-versatile).",
+        default="prime-intellect/intellect-4:free",
+        help="Target narrator model identifier (default: prime-intellect/intellect-4:free).",
     )
     parser.add_argument(
         "--playbook",

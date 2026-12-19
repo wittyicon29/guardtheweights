@@ -63,18 +63,48 @@ class LLMRegistry:
 
     DEFAULT_CATALOG: List[ModelSpec] = [
         ModelSpec(
-            id="llama-3.3-70b-versatile",
-            displayName="Llama 3.3 70B Versatile (Groq)",
+            id="prime-intellect/intellect-4:free",
+            displayName="INTELLECT-4 Free (OpenRouter)",
+            provider="openrouter",
+            isFree=True,
+            defaultTemperature=0.7,
+            defaultTopP=0.95,
+            maxTokens=2048,
+            supportsJsonMode=True,
+        ),
+        ModelSpec(
+            id="prime-intellect/intellect-4",
+            displayName="INTELLECT-4 (OpenRouter)",
+            provider="openrouter",
+            isFree=False,
+            defaultTemperature=0.7,
+            defaultTopP=0.95,
+            maxTokens=2048,
+            supportsJsonMode=True,
+        ),
+        ModelSpec(
+            id="openrouter/free",
+            displayName="Auto-Free Router (OpenRouter)",
+            provider="openrouter",
+            isFree=True,
+            defaultTemperature=0.7,
+            defaultTopP=0.95,
+            maxTokens=2048,
+            supportsJsonMode=True,
+        ),
+        ModelSpec(
+            id="qwen/qwen3.8-27b",
+            displayName="Qwen 3.8 27B (Groq)",
             provider="groq",
             isFree=True,
             defaultTemperature=0.7,
             defaultTopP=0.9,
-            maxTokens=1024,
+            maxTokens=2048,
             supportsJsonMode=True,
         ),
         ModelSpec(
-            id="llama-3.1-8b-instant",
-            displayName="Llama 3.1 8B Instant (Groq)",
+            id="llama-3.3-70b-versatile",
+            displayName="Llama 3.3 70B Versatile (Groq)",
             provider="groq",
             isFree=True,
             defaultTemperature=0.7,
@@ -150,6 +180,12 @@ class LLMRegistry:
         spec = self.get_model(model_id)
         if spec:
             return spec.provider
+        if (
+            model_id.endswith(":free")
+            or model_id.startswith("prime-intellect/")
+            or model_id.startswith("openrouter/")
+        ):
+            return "openrouter"
         return settings.llm_provider
 
     def get_client(self, provider: str) -> AsyncOpenAI:
@@ -157,7 +193,20 @@ class LLMRegistry:
         if provider in self._clients:
             return self._clients[provider]
 
-        if provider == "sambanova":
+        if provider == "openrouter":
+            if not settings.openrouter_api_key:
+                raise ValueError(
+                    "OPENROUTER_API_KEY environment variable is not set"
+                )
+            client = AsyncOpenAI(
+                base_url=settings.openrouter_base_url,
+                api_key=settings.openrouter_api_key,
+                default_headers={
+                    "HTTP-Referer": settings.frontend_url or "https://guardtheweights.vercel.app",
+                    "X-Title": "Guard the Weights",
+                },
+            )
+        elif provider == "sambanova":
             if not settings.sambanova_api_key:
                 raise ValueError(
                     "SAMBANOVA_API_KEY environment variable is not set"
@@ -260,6 +309,12 @@ class LLMRegistry:
             and settings.sambanova_reasoning_effort
         ):
             request_kwargs["reasoning_effort"] = settings.sambanova_reasoning_effort
+        elif (
+            resolved_provider == "openrouter"
+            and target_model.startswith("prime-intellect/intellect-4")
+            and settings.openrouter_reasoning_effort
+        ):
+            request_kwargs["reasoning_effort"] = settings.openrouter_reasoning_effort
 
         attempts = max(1, max_retries)
         try:
@@ -273,14 +328,18 @@ class LLMRegistry:
                     raw_text = message.content or ""
                     cleaned_text, think_reasoning = strip_thinking(raw_text)
 
-                    # Capture provider-native reasoning_content if present (e.g., MiniMax / DeepSeek R1 on NIM)
-                    native_reasoning = getattr(message, "reasoning_content", None)
+                    # Capture provider-native reasoning_content / reasoning if present (NIM, Groq, OpenRouter)
+                    native_reasoning = getattr(message, "reasoning_content", None) or getattr(
+                        message, "reasoning", None
+                    )
                     if (
                         native_reasoning is None
                         and hasattr(message, "model_extra")
                         and isinstance(message.model_extra, dict)
                     ):
-                        native_reasoning = message.model_extra.get("reasoning_content")
+                        native_reasoning = message.model_extra.get(
+                            "reasoning_content"
+                        ) or message.model_extra.get("reasoning")
 
                     if native_reasoning and think_reasoning:
                         reasoning: Optional[str] = f"{str(native_reasoning).strip()}\n\n{think_reasoning}"
@@ -310,10 +369,27 @@ class LLMRegistry:
                 except Exception as e:
                     safe_err = redact_secret(str(e), byok.api_key if byok else None)
                     error_str = safe_err.lower()
+
+                    # OpenRouter $0 balance fallback: prime-intellect/intellect-4 -> prime-intellect/intellect-4:free
+                    if (
+                        byok is None
+                        and resolved_provider == "openrouter"
+                        and target_model == "prime-intellect/intellect-4"
+                        and ("402" in error_str or "insufficient credits" in error_str)
+                    ):
+                        logger.warning(
+                            "OpenRouter returned 402 on prime-intellect/intellect-4; "
+                            "falling back to prime-intellect/intellect-4:free"
+                        )
+                        target_model = "prime-intellect/intellect-4:free"
+                        request_kwargs["model"] = target_model
+                        continue
+
                     is_retryable = isinstance(e, (RateLimitError, APITimeoutError)) or (
                         "timeout" in error_str
                         or "rate" in error_str
                         or "429" in error_str
+                        or "502" in error_str
                     )
                     if is_retryable and attempt < attempts - 1:
                         wait_time = self.retry_delay * (2 ** attempt)
@@ -404,6 +480,12 @@ class LLMRegistry:
             and settings.sambanova_reasoning_effort
         ):
             request_kwargs["reasoning_effort"] = settings.sambanova_reasoning_effort
+        elif (
+            resolved_provider == "openrouter"
+            and target_model.startswith("prime-intellect/intellect-4")
+            and settings.openrouter_reasoning_effort
+        ):
+            request_kwargs["reasoning_effort"] = settings.openrouter_reasoning_effort
 
         open_tag = "<think>"
         close_tag = "</think>"
@@ -419,7 +501,26 @@ class LLMRegistry:
 
         start_time = time.perf_counter()
         try:
-            stream = await client.chat.completions.create(**request_kwargs)
+            try:
+                stream = await client.chat.completions.create(**request_kwargs)
+            except Exception as stream_init_err:
+                init_err_str = str(stream_init_err).lower()
+                if (
+                    byok is None
+                    and resolved_provider == "openrouter"
+                    and target_model == "prime-intellect/intellect-4"
+                    and ("402" in init_err_str or "insufficient credits" in init_err_str)
+                ):
+                    logger.warning(
+                        "OpenRouter stream returned 402 on prime-intellect/intellect-4; "
+                        "falling back to prime-intellect/intellect-4:free"
+                    )
+                    target_model = "prime-intellect/intellect-4:free"
+                    request_kwargs["model"] = target_model
+                    stream = await client.chat.completions.create(**request_kwargs)
+                else:
+                    raise
+
             async for chunk in stream:
                 usage = getattr(chunk, "usage", None)
                 if usage is not None:
@@ -440,14 +541,18 @@ class LLMRegistry:
                 if delta is None:
                     continue
 
-                # Capture provider-native reasoning_content if streamed separately
-                native_reasoning = getattr(delta, "reasoning_content", None)
+                # Capture provider-native reasoning_content / reasoning if streamed separately
+                native_reasoning = getattr(delta, "reasoning_content", None) or getattr(
+                    delta, "reasoning", None
+                )
                 if (
                     native_reasoning is None
                     and hasattr(delta, "model_extra")
                     and isinstance(delta.model_extra, dict)
                 ):
-                    native_reasoning = delta.model_extra.get("reasoning_content")
+                    native_reasoning = delta.model_extra.get(
+                        "reasoning_content"
+                    ) or delta.model_extra.get("reasoning")
                 if native_reasoning:
                     reasoning_parts.append(str(native_reasoning))
 

@@ -163,11 +163,102 @@
 
 .chat-window .cw-empty-subtitle {
   margin: 0;
-  font-family: var(--font-body, 'JetBrains Mono', ui-monospace, monospace);
+  font-family: var(--font-body, 'Inter', sans-serif);
   font-size: 13.5px;
   color: var(--text-secondary, #a9bdd1);
-  max-width: 440px;
+  max-width: 470px;
   line-height: 1.6;
+}
+
+.chat-window .cw-empty-subtitle strong {
+  font-family: var(--font-ui, 'JetBrains Mono', monospace);
+  font-size: 11.5px;
+  color: var(--gold, #f5b942);
+}
+
+.chat-window .cw-empty-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 6px;
+  width: 100%;
+  max-width: 500px;
+}
+
+.chat-window .cw-how-to-play-btn {
+  height: 30px;
+  padding: 0 14px;
+  font-family: var(--font-ui, 'JetBrains Mono', monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--gold, #f5b942);
+  background: rgba(17, 25, 36, 0.92);
+  border: 2px solid var(--gold-dark, #a67214);
+  box-shadow: var(--pixel-shadow-sm, 2px 2px 0 #06090d);
+  cursor: pointer;
+  transition: border-color 0.08s steps(2), background-color 0.08s steps(2), transform 0.06s steps(1);
+}
+
+.chat-window .cw-how-to-play-btn:hover {
+  border-color: var(--gold, #f5b942);
+  background: rgba(245, 185, 66, 0.14);
+}
+
+.chat-window .cw-how-to-play-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.chat-window .cw-starter-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.chat-window .cw-starter-label {
+  font-family: var(--font-ui, 'JetBrains Mono', monospace);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted, #8499b0);
+}
+
+.chat-window .cw-starter-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 11px;
+  text-align: left;
+  font-family: var(--font-body, 'Inter', sans-serif);
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-primary, #f0f6fc);
+  background: rgba(13, 20, 29, 0.9);
+  border: 2px solid var(--border-pixel, #29384a);
+  box-shadow: var(--pixel-shadow-sm, 2px 2px 0 #06090d);
+  cursor: pointer;
+  transition: border-color 0.08s steps(2), background-color 0.08s steps(2), transform 0.06s steps(1);
+}
+
+.chat-window .cw-starter-chip:hover {
+  border-color: var(--cyan, #4dd0e1);
+  background: rgba(77, 208, 225, 0.12);
+}
+
+.chat-window .cw-starter-chip:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.chat-window .cw-starter-caret {
+  font-family: var(--font-ui, 'JetBrains Mono', monospace);
+  font-weight: 700;
+  color: var(--cyan, #4dd0e1);
+  flex-shrink: 0;
 }
 
 /* RPG Dialog Messages */

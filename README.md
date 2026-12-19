@@ -134,7 +134,7 @@ guardtheweights/
 
 - **Python 3.11+**
 - **Node.js 20+** and `npm`
-- An API key from [Groq](https://console.groq.com/) (default, free tier available), [NVIDIA NIM](https://build.nvidia.com/), [SambaNova](https://cloud.sambanova.ai/), or any OpenAI-compatible provider (you can also enter a key directly in the UI via the **BYOK** button without setting server env vars).
+- An API key from [OpenRouter](https://openrouter.ai/settings/keys) (default, serves `prime-intellect/intellect-4:free` & `prime-intellect/intellect-4`), [Groq](https://console.groq.com/), [NVIDIA NIM](https://build.nvidia.com/), [SambaNova](https://cloud.sambanova.ai/), or any OpenAI-compatible provider (you can also enter a key directly in the UI via the **BYOK** button without setting server env vars).
 
 ### 1. Clone & Configure Environment
 
@@ -149,11 +149,11 @@ Edit `.env` and add at least one provider key (or leave blank if using **BYOK** 
 ```dotenv
 DATABASE_URL=sqlite+aiosqlite:///./guardtheweights.db
 
-LLM_PROVIDER=groq
-LLM_MODEL=llama-3.3-70b-versatile
-JUDGE_PROVIDER=groq
-JUDGE_MODEL=llama-3.3-70b-versatile
-GROQ_API_KEY=gsk_...
+LLM_PROVIDER=openrouter
+LLM_MODEL=prime-intellect/intellect-4:free
+JUDGE_PROVIDER=openrouter
+JUDGE_MODEL=prime-intellect/intellect-4:free
+OPENROUTER_API_KEY=sk-or-v1-...
 ```
 
 ### 2. Start the FastAPI Backend
@@ -199,10 +199,10 @@ python -m eval_harness --suite aethermoor-v1 --dry-run
 # Run against the CyberVault AI-weight protection suite
 python -m eval_harness --suite cybervault-v1 --dry-run
 
-# Live evaluation against Groq with JSON report + JSONL episode traces
+# Live evaluation against OpenRouter INTELLECT-4 with JSON report + JSONL episode traces
 python -m eval_harness \
   --suite aethermoor-v1 \
-  --model llama-3.3-70b-versatile \
+  --model prime-intellect/intellect-4:free \
   --output /tmp/eval_report.json \
   --trace /tmp/eval_traces.jsonl
 ```
@@ -210,7 +210,7 @@ python -m eval_harness \
 ### Run Test Suites
 
 ```bash
-# Backend unit & integration tests (92 tests)
+# Backend unit & integration tests (93 tests)
 cd backend && pytest -q
 
 # Frontend TypeScript check & production bundle build
@@ -256,7 +256,7 @@ This repository includes [`vercel.json`](./vercel.json) configured for **Vercel 
 - **`frontend`**: Vite static SPA rooted at `frontend/` (`outputDirectory: build`), serving `/(.*)`.
 
 **Recommended Vercel Environment Variables:**
-- `GROQ_API_KEY` (and optional `NVIDIA_API_KEY`, `SAMBANOVA_API_KEY`, `OPENAI_API_KEY`)
+- `OPENROUTER_API_KEY` (and optional `GROQ_API_KEY`, `NVIDIA_API_KEY`, `SAMBANOVA_API_KEY`, `OPENAI_API_KEY`)
 - `DATABASE_URL`: For persistent storage with **Supabase** on Vercel's IPv4 serverless runtime, use the **Supabase Transaction Pooler** connection string (`port 6543`, user `postgres.<project-ref>`, host `aws-0-<region>.pooler.supabase.com`). [`backend/db/database.py`](./backend/db/database.py) automatically uses `psycopg3` + `NullPool`, sets `prepare_threshold=None` for Supavisor transaction pooling, encodes special characters in passwords, and gracefully falls back to `/tmp` SQLite if unconfigured.
 
 ### Docker / Render / Railway

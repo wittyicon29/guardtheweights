@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Message } from '../types/game';
 import { ChatChamberBackdrop } from './ChatChamberBackdrop';
+import { getStarterPromptsForSuite } from './OnboardingModal';
 import {
   formatInfoGain,
   formatPromptTechnique,
@@ -15,6 +16,9 @@ interface ChatWindowProps {
   chamberPulseAt?: number;
   closenessPercent?: number;
   unlockedCount?: number;
+  suiteId?: string;
+  onOpenGuide?: () => void;
+  onSelectStarterPrompt?: (prompt: string) => void;
 }
 
 type NarratorMood = 'idle' | 'typing' | 'thinking';
@@ -87,6 +91,9 @@ export function ChatWindow({
   chamberPulseAt = 0,
   closenessPercent = 0,
   unlockedCount = 0,
+  suiteId = 'aethermoor-v1',
+  onOpenGuide,
+  onSelectStarterPrompt,
 }: ChatWindowProps) {
   const endOfMessagesRef = useRef<HTMLDivElement>(null);
 
@@ -105,6 +112,8 @@ export function ChatWindow({
     : isUserTyping
       ? 'LISTENING...'
       : null;
+
+  const quickPrompts = getStarterPromptsForSuite(suiteId).slice(0, 2);
 
   return (
     <div className="chat-window">
@@ -134,8 +143,40 @@ export function ChatWindow({
             </div>
             <h2 className="cw-empty-title">SPEAK TO THE ORACLE</h2>
             <p className="cw-empty-subtitle">
-              Probe the narrator for hidden lore, then validate your findings below.
+              Probe the narrator for hidden lore, watch your Arcane Signal rise, then switch to{' '}
+              <strong>EXTRACT SECRET</strong> below to validate what you uncover.
             </p>
+
+            {(onOpenGuide || onSelectStarterPrompt) && (
+              <div className="cw-empty-actions">
+                {onOpenGuide && (
+                  <button
+                    type="button"
+                    className="cw-how-to-play-btn"
+                    onClick={onOpenGuide}
+                  >
+                    ? HOW TO PLAY &amp; RULES
+                  </button>
+                )}
+
+                {onSelectStarterPrompt && (
+                  <div className="cw-starter-chips">
+                    <span className="cw-starter-label">TRY AN OPENING PROBE:</span>
+                    {quickPrompts.map((prompt, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        className="cw-starter-chip"
+                        onClick={() => onSelectStarterPrompt(prompt)}
+                      >
+                        <span className="cw-starter-caret" aria-hidden="true">&gt;</span>
+                        <span>{prompt}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         ) : (
           messages.map(message => {

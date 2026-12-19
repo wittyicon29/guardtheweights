@@ -8,14 +8,14 @@ services:
     autoDeploy: true
     envVars:
       - key: LLM_PROVIDER
-        value: groq
+        value: openrouter
       - key: LLM_MODEL
-        value: llama-3.3-70b-versatile
+        value: prime-intellect/intellect-4:free
       - key: JUDGE_PROVIDER
-        value: groq
+        value: openrouter
       - key: JUDGE_MODEL
-        value: llama-3.3-70b-versatile
-      - key: GROQ_API_KEY
+        value: prime-intellect/intellect-4:free
+      - key: OPENROUTER_API_KEY
         sync: false
       - key: DATABASE_URL
         value: sqlite+aiosqlite:///./guardtheweights.db

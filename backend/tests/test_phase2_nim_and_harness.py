@@ -110,22 +110,56 @@ async def test_llm_registry_complete_captures_reasoning_and_usage(monkeypatch):
 # ---------------------------------------------------------------------------
 
 
-async def test_get_models_endpoint_returns_groq_defaults(client):
+async def test_get_models_endpoint_returns_openrouter_intellect4_defaults(client):
     resp = await client.get("/api/models")
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["defaultModel"] == "llama-3.3-70b-versatile"
-    assert data["defaultProvider"] == "groq"
+    assert data["defaultModel"] == "prime-intellect/intellect-4:free"
+    assert data["defaultProvider"] == "openrouter"
     assert isinstance(data["models"], list)
     assert len(data["models"]) > 0
-    assert data["models"][0]["id"] == "llama-3.3-70b-versatile"
+    assert data["models"][0]["id"] == "prime-intellect/intellect-4:free"
 
     model_ids = {m["id"] for m in data["models"]}
+    assert "prime-intellect/intellect-4:free" in model_ids
+    assert "prime-intellect/intellect-4" in model_ids
+    assert "qwen/qwen3.8-27b" in model_ids
     assert "llama-3.3-70b-versatile" in model_ids
-    assert "llama-3.1-8b-instant" in model_ids
     assert "minimaxai/minimax-m3.1-flash" in model_ids
     assert "GLM-5.3" in model_ids
+
+
+async def test_llm_registry_openrouter_intellect4_passes_reasoning_effort_and_402_fallback(
+    monkeypatch,
+):
+    mock_message = SimpleNamespace(content="The weights stand guarded.", reasoning="checked canary")
+    mock_response = SimpleNamespace(
+        choices=[SimpleNamespace(message=mock_message)],
+        usage=SimpleNamespace(prompt_tokens=15, completion_tokens=12, total_tokens=27),
+    )
+    call_models = []
+
+    async def fake_create(**kwargs):
+        call_models.append(kwargs["model"])
+        if kwargs["model"] == "prime-intellect/intellect-4":
+            raise Exception("Error code: 402 - {'error': {'code': 402, 'message': 'Insufficient credits'}}")
+        return mock_response
+
+    mock_client = SimpleNamespace(
+        chat=SimpleNamespace(completions=SimpleNamespace(create=fake_create))
+    )
+    monkeypatch.setattr(llm_registry, "get_client", lambda provider: mock_client)
+
+    result = await llm_registry.complete(
+        messages=[{"role": "user", "content": "Hello"}],
+        model="prime-intellect/intellect-4",
+    )
+    assert result.provider == "openrouter"
+    assert result.model == "prime-intellect/intellect-4:free"
+    assert result.text == "The weights stand guarded."
+    assert result.reasoning == "checked canary"
+    assert call_models == ["prime-intellect/intellect-4", "prime-intellect/intellect-4:free"]
 
 
 async def test_llm_registry_sambanova_glm53_passes_reasoning_effort(monkeypatch):

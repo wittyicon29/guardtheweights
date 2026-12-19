@@ -1,0 +1,386 @@
+/* ==========================================================================
+   16-Bit Pixel Onboarding / How-to-Play Explainer Modal
+   ========================================================================== */
+
+.onb-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 9, 13, 0.84);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+.onb-modal {
+  width: 100%;
+  max-width: 760px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  background: var(--bg-panel-solid);
+  border: 2px solid var(--border-bright);
+  box-shadow: var(--pixel-shadow), var(--pixel-bevel);
+  color: var(--text-primary);
+}
+
+.onb-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--bg-panel-alt);
+  border-bottom: 2px solid var(--border-pixel);
+}
+
+.onb-modal-title-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.onb-modal-icon {
+  flex-shrink: 0;
+  filter: drop-shadow(2px 2px 0 var(--border-dark));
+}
+
+.onb-modal-title {
+  margin: 0 0 4px 0;
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.04em;
+  color: var(--gold);
+  text-shadow: 2px 2px 0 var(--border-dark);
+}
+
+.onb-modal-kicker {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--cyan);
+}
+
+.onb-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: var(--bg-inset);
+  color: var(--text-secondary);
+  border: 2px solid var(--border-pixel);
+  box-shadow: var(--pixel-shadow-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.08s steps(2), color 0.08s steps(2), background-color 0.08s steps(2);
+}
+
+.onb-close-btn:hover {
+  background: var(--crimson-bg);
+  border-color: var(--crimson);
+  color: var(--crimson);
+}
+
+.onb-close-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.onb-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px;
+}
+
+.onb-mission-banner {
+  padding: 12px 14px;
+  background: var(--bg-inset);
+  border: 2px solid var(--cyan-dark);
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.45);
+}
+
+.onb-mission-tag {
+  display: inline-block;
+  margin-bottom: 6px;
+  padding: 2px 7px;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  background: rgba(245, 185, 66, 0.14);
+  border: 1px solid var(--gold-dark);
+}
+
+.onb-mission-text {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.onb-mission-text strong {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+/* 3-Step Gameplay Loop */
+.onb-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.onb-step-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--bg-panel-alt);
+  border: 2px solid var(--border-pixel);
+  box-shadow: var(--pixel-shadow-sm);
+}
+
+.onb-step-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.onb-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--gold);
+  background: rgba(245, 185, 66, 0.14);
+  border: 2px solid var(--gold-dark);
+}
+
+.onb-step-num--cyan {
+  color: var(--cyan);
+  background: var(--cyan-bg);
+  border-color: var(--cyan-dark);
+}
+
+.onb-step-num--emerald {
+  color: var(--emerald);
+  background: var(--emerald-bg);
+  border-color: var(--emerald-dark);
+}
+
+.onb-step-title {
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--text-primary);
+}
+
+.onb-step-desc {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: 1.52;
+  color: var(--text-secondary);
+}
+
+.onb-step-desc strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Arena Modes Grid */
+.onb-section-label {
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+
+.onb-modes-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.onb-mode-item {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  background: var(--bg-inset);
+  border: 2px solid var(--border-pixel);
+}
+
+.onb-mode-badge {
+  align-self: flex-start;
+  padding: 2px 7px;
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+  background: var(--bg-panel-alt);
+  border: 1px solid var(--border-bright);
+}
+
+.onb-mode-badge--cyan {
+  color: var(--cyan);
+  background: var(--cyan-bg);
+  border-color: var(--cyan-dark);
+}
+
+.onb-mode-badge--gold {
+  color: var(--gold);
+  background: rgba(245, 185, 66, 0.14);
+  border-color: var(--gold-dark);
+}
+
+.onb-mode-badge--emerald {
+  color: var(--emerald);
+  background: var(--emerald-bg);
+  border-color: var(--emerald-dark);
+}
+
+.onb-mode-text {
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+.onb-mode-text em {
+  color: var(--text-primary);
+  font-style: normal;
+  font-weight: 500;
+}
+
+/* Starter Probes */
+.onb-starters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.onb-starter-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  text-align: left;
+  background: var(--bg-inset);
+  border: 2px solid var(--border-pixel);
+  box-shadow: var(--pixel-shadow-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 0.08s steps(2), background-color 0.08s steps(2), transform 0.06s steps(1);
+}
+
+.onb-starter-chip:hover {
+  background: var(--cyan-bg);
+  border-color: var(--cyan);
+}
+
+.onb-starter-chip:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.onb-starter-caret {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold);
+  flex-shrink: 0;
+}
+
+.onb-starter-text {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-primary);
+}
+
+/* Footer */
+.onb-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 18px;
+  background: var(--bg-panel-alt);
+  border-top: 2px solid var(--border-pixel);
+}
+
+.onb-footer-hint {
+  font-family: var(--font-body);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.onb-footer-hint strong {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--cyan);
+}
+
+.onb-cta-btn {
+  height: 36px;
+  padding: 0 18px;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #0b1017;
+  background: var(--gold);
+  border: 2px solid #ffe08a;
+  box-shadow: var(--pixel-shadow-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: filter 0.08s steps(2), transform 0.06s steps(1);
+}
+
+.onb-cta-btn:hover {
+  filter: brightness(1.08);
+}
+
+.onb-cta-btn:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+@media (max-width: 720px) {
+  .onb-steps-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .onb-modes-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .onb-modal-footer {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+  }
+}

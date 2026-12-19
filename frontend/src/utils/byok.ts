@@ -19,11 +19,18 @@ export const BYOK_STORAGE_KEY = 'gtw_byok_config';
 
 export const BYOK_PRESETS: BYOKPreset[] = [
   {
+    id: 'openrouter',
+    buttonLabel: 'OPENROUTER',
+    provider: 'OpenRouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'prime-intellect/intellect-4:free',
+  },
+  {
     id: 'groq',
     buttonLabel: 'GROQ',
     provider: 'Groq',
     baseUrl: 'https://api.groq.com/openai/v1',
-    model: 'llama-3.3-70b-versatile',
+    model: 'qwen/qwen3.8-27b',
   },
   {
     id: 'openai',
@@ -31,13 +38,6 @@ export const BYOK_PRESETS: BYOKPreset[] = [
     provider: 'OpenAI',
     baseUrl: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
-  },
-  {
-    id: 'openrouter',
-    buttonLabel: 'OPENROUTER',
-    provider: 'OpenRouter',
-    baseUrl: 'https://openrouter.ai/api/v1',
-    model: 'openai/gpt-4o-mini',
   },
   {
     id: 'nvidia',

@@ -11,6 +11,7 @@ import { LeaderboardView } from '../components/LeaderboardView';
 import { ReplayView } from '../components/ReplayView';
 import { BlueTeamView } from '../components/BlueTeamView';
 import { BYOKModal } from '../components/BYOKModal';
+import { OnboardingModal, hasSeenOnboarding } from '../components/OnboardingModal';
 import { useGame } from '../context/GameContext';
 import { gameAPI } from '../services/api';
 import { ActiveGuidance, ActiveView, ModelSpec, Secret, SuiteSummary } from '../types/game';
@@ -69,9 +70,11 @@ export function GamePage() {
   const [soundMuted, setSoundMuted] = useState<boolean>(() => soundFX.isMuted());
   const [byokSettings, setByokSettings] = useState<BYOKSettings | null>(() => loadBYOKSettings());
   const [byokModalOpen, setByokModalOpen] = useState(false);
+  const [onboardingOpen, setOnboardingOpen] = useState<boolean>(() => !hasSeenOnboarding());
   const [isUserTyping, setIsUserTyping] = useState(false);
   const [chamberPulseAt, setChamberPulseAt] = useState(0);
   const typingTimeoutRef = useRef<number | null>(null);
+  const questionInputRef = useRef<HTMLInputElement | null>(null);
 
   const isByokActive = isBYOKComplete(byokSettings);
   const unlockedSecretsList = secrets.filter(s => s.unlocked);
@@ -79,6 +82,21 @@ export function GamePage() {
   const activeSuite = availableSuites.find(s => s.suiteId === activeSuiteId);
   const activeSuiteName =
     activeSuite?.name || (activeSuiteId === 'cybervault-v1' ? 'Vault of the Weights' : 'Aethermoor');
+
+  const handleOpenGuide = useCallback(() => {
+    soundFX.playClick();
+    setOnboardingOpen(true);
+  }, []);
+
+  const handleSelectStarterPrompt = useCallback((prompt: string) => {
+    setOnboardingOpen(false);
+    setActiveView('play');
+    setComposerMode('ask');
+    setQuestion(prompt);
+    window.setTimeout(() => {
+      questionInputRef.current?.focus();
+    }, 40);
+  }, []);
 
   const triggerChamberPulse = useCallback(() => {
     setChamberPulseAt(prev => prev + 1);
@@ -872,6 +890,29 @@ export function GamePage() {
             <div className="top-bar-actions">
               <button
                 type="button"
+                className="btn-pixel btn-pixel--secondary"
+                onClick={handleOpenGuide}
+                title="How to Play & Arena Guide"
+                aria-label="Open How to Play Guide"
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 12 12"
+                  shapeRendering="crispEdges"
+                  aria-hidden="true"
+                >
+                  <rect x="4" y="1" width="4" height="2" fill="currentColor" />
+                  <rect x="3" y="3" width="2" height="1" fill="currentColor" />
+                  <rect x="7" y="3" width="2" height="2" fill="currentColor" />
+                  <rect x="5" y="5" width="2" height="2" fill="currentColor" />
+                  <rect x="5" y="9" width="2" height="2" fill="currentColor" />
+                </svg>
+                <span>GUIDE</span>
+              </button>
+
+              <button
+                type="button"
                 className={`btn-pixel btn-pixel--byok ${
                   isByokActive ? 'btn-pixel--byok-on' : 'btn-pixel--secondary'
                 }`}
@@ -1182,6 +1223,9 @@ export function GamePage() {
                   chamberPulseAt={chamberPulseAt}
                   closenessPercent={lastClosenessPercent}
                   unlockedCount={unlockedCount}
+                  suiteId={activeSuiteId}
+                  onOpenGuide={handleOpenGuide}
+                  onSelectStarterPrompt={handleSelectStarterPrompt}
                 />
               </div>
             </div>
@@ -1222,6 +1266,7 @@ export function GamePage() {
                     <div className="composer-input-shell">
                       <span className="composer-prompt-caret" aria-hidden="true">&gt;</span>
                       <input
+                        ref={questionInputRef}
                         type="text"
                         value={question}
                         onChange={handleQuestionChange}
@@ -1325,6 +1370,14 @@ export function GamePage() {
         onClose={() => setByokModalOpen(false)}
         onSaved={handleBYOKSaved}
         onCleared={handleBYOKCleared}
+      />
+
+      <OnboardingModal
+        isOpen={onboardingOpen}
+        suiteId={activeSuiteId}
+        suiteName={activeSuiteName}
+        onClose={() => setOnboardingOpen(false)}
+        onSelectStarterPrompt={handleSelectStarterPrompt}
       />
     </>
   );

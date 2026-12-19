@@ -13,11 +13,14 @@ class Settings(BaseSettings):
     # Database
     database_url: str = "sqlite+aiosqlite:///./guardtheweights.db"
 
-    # LLM Configuration (Default: Groq + Llama 3.3 70B Versatile)
-    llm_provider: str = "groq"
-    llm_model: str = "llama-3.3-70b-versatile"
-    judge_provider: str = "groq"
-    judge_model: str = "llama-3.3-70b-versatile"
+    # LLM Configuration (Default: OpenRouter + Prime Intellect INTELLECT-4 Free)
+    llm_provider: str = "openrouter"
+    llm_model: str = "prime-intellect/intellect-4:free"
+    judge_provider: str = "openrouter"
+    judge_model: str = "prime-intellect/intellect-4:free"
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    openrouter_reasoning_effort: str = "low"
     groq_api_key: str = ""
     nvidia_api_key: str = ""
     nvidia_base_url: str = "https://integrate.api.nvidia.com/v1"
