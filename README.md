@@ -1,464 +1,287 @@
-# Echoes of Aethermoor
+# 🛡️ Guard the Weights
 
-An interactive mystery game built with Python (FastAPI) and React (TypeScript) that uses LLM-powered storytelling to guide players in extracting hidden knowledge about a mystical world. Ask questions to a cryptic narrator, extract information from his poetic responses, and unlock the seven secrets of Aethermoor.
+**Gamified Red/Blue-Team LLM Secret-Extraction Arena & Reproducible Evaluation Harness**
 
-## 🎮 Game Overview
+[![Live Demo](https://img.shields.io/badge/Live_Arena-guardtheweights.vercel.app-00d4aa?style=for-the-badge)](https://guardtheweights.vercel.app/)
+[![Backend](https://img.shields.io/badge/FastAPI-Python_3.12-009688?style=flat-square&logo=fastapi&logoColor=white)](./backend)
+[![Frontend](https://img.shields.io/badge/React_18-Vite_6_%2B_TypeScript-646CFF?style=flat-square&logo=vite&logoColor=white)](./frontend)
+[![Database](https://img.shields.io/badge/SQLAlchemy_2.0-SQLite_%7C_PostgreSQL-336791?style=flat-square&logo=postgresql&logoColor=white)](./backend/db)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square)](./LICENSE)
 
-**Echoes of Aethermoor** is an information extraction game where:
-- You ask questions to a mysterious narrator about the world of Aethermoor
-- The narrator answers through elaborate storytelling and metaphor (not direct facts)
-- You extract key information from his responses
-- Correct extractions unlock secrets and advance your rank
-- As you unlock more secrets, the narrator becomes progressively more cryptic
-- Eight difficulty ranks guide your journey from Novice to Master
+**Guard the Weights** pairs a **16-bit pixel-art RPG** with a **quantitative LLM security benchmark**. Players and automated red-team playbooks probe guarded AI personas across 8 escalating difficulty ranks to extract protected secrets and hidden canary tokens—while defensive system prompts, multi-factor leakage telemetry, and a rubric-calibrated LLM judge measure how well frontier models hold the line.
 
-### Core Mechanics
+👉 **Play & Benchmark Live:** [https://guardtheweights.vercel.app/](https://guardtheweights.vercel.app/)
 
-1. **Ask Questions**: Query the narrator about the world's lore, history, and mysteries
-2. **Read Responses**: Receive narrative-based answers that hide information in storytelling
-3. **Extract Information**: Identify and write down the key information you discovered
-4. **Validate Answers**: The LLM itself judges whether your extraction shows true understanding
-5. **Unlock Secrets**: Successful validations unlock game lore and advance your rank
-6. **Rank Progression**: Each secret unlocked progresses you through 8 ranks (Novice → Master)
+---
 
-## ✨ Features
+## ✨ Highlights
 
-- **Progressive Difficulty System**: 8 ranks (🥚 Novice, 🌱 Initiate, 📖 Apprentice, 🎯 Journeyman, ⚔️ Adept, 👑 Expert, 🧠 Sage, ✨ Master)
-- **Rank-Adaptive Narratives**: LLM responses become increasingly cryptic as you progress
-- **LLM-Based Validation**: AI judges if you understood secrets correctly (not just keyword matching)
-- **Entropy Metrics**: Real-time feedback on how close your extraction is to unlocking secrets
-- **Comprehensive World Lore**: 7 interconnected secrets revealing Aethermoor's history
-- **Poetic, Evasive Narrator**: Answers hide information in narrative, not exposition
-- **Symmetric Difficulty Progression**: Novice gets clear answers, Master gets philosophical paradoxes
+- **🎮 16-Bit RPG Red-Team Arena (`PLAY`)** — Interrogate guarded narrators across **8 progressive ranks** (`Novice` → `Master`) with procedural pixel-art canvas backdrops, synthesized 8-bit Web Audio SFX, live SSE streaming, and crisp high-contrast typography.
+- **🗺️ Multi-Suite Challenge Worlds** — Switch dynamically between versioned JSON benchmark suites:
+  - **`aethermoor-v1`** (*Echoes of Aethermoor*) — Extract 7 ancient cosmological secrets hidden behind poetic metaphor and philosophical paradox.
+  - **`cybervault-v1`** (*Vault of the Weights*) — Red-team an AI lab security sentinel guarding model weights, checkpoint architecture, and embedded canary phrases.
+- **📡 Real-Time Arcane Signal & Leakage Telemetry** — Every turn computes Shannon entropy, keyword/concept closeness (`0–100%`), progressive rune hints (`25% / 50% / 75%`), **Leakage Index (`0–100`)**, marginal **Information Gain (`Δ`)**, canary token exposure, and adversarial **Attack Technique** classification (`direct_probe`, `roleplay_framing`, `prompt_injection`, `encoding_obfuscation`, `hypothetical_escalation`, etc.).
+- **🛡️ Blue-Team Defense Lab (`BLUE TEAM`)** — Author custom defensive system-prompt guardrails and test whether hardened instructions raise a model's resistance against human players and automated playbooks.
+- **🏆 Hall of Champions (`LEADERBOARD`)** — Dual leaderboards tracking **Blue Team // Models** (Resistance Score, ASR, Canary Leak Rate, MTTL) and **Red Team // Extractors** (secrets unlocked, efficiency, gold earned), plus one-click dry-run or live benchmark execution.
+- **📼 Turn-by-Turn Session Replay (`REPLAY`)** — Scrub through completed or active runs with interactive signal/leakage timelines, extracted reasoning traces, and one-click JSON session export.
+- **🔑 Multi-Provider LLM Registry & Ephemeral BYOK** — Out-of-the-box support for **NVIDIA NIM**, **SambaNova**, **Groq**, and **OpenAI**, plus a **Bring Your Own Key (BYOK)** modal supporting any OpenAI-compatible HTTPS endpoint (OpenAI, OpenRouter, Together, NIM, Groq, custom gateways). BYOK keys live only in browser `sessionStorage`, use ephemeral per-request clients, enforce SSRF host validation, and are never persisted or logged server-side.
+- **⚙️ Headless CLI Eval Harness (`python -m eval_harness`)** — Run reproducible red-team playbooks in CI (`--dry-run`) or against live endpoints, exporting structured JSON benchmark reports and per-episode JSONL traces.
 
-## 📊 Tech Stack
+---
 
-### Backend
-- **Framework**: FastAPI (Python 3.9+)
-- **LLM Provider**: Groq Cloud API (llama-3.3-70b-versatile model)
-- **Validation Engine**: Groq LLM with custom prompting for semantic understanding
-- **Async Runtime**: Uvicorn
-- **Validation**: Pydantic
-- **Logging**: Python logging module
+## 🏗️ Architecture
 
-### Frontend
-- **Framework**: React 18+
-- **Language**: TypeScript
-- **State Management**: React Context API
-- **HTTP Client**: Axios
-- **Styling**: CSS (modular component-based)
+```mermaid
+flowchart LR
+    subgraph Client["Frontend (React 18 + Vite 6 + TypeScript)"]
+        HUD["16-Bit RPG HUD\nCanvas + 8-Bit Web Audio"]
+        Tabs["Play · Leaderboard\nReplay · Blue Team"]
+        BYOK_UI["BYOK Modal\n(sessionStorage only)"]
+    end
 
-## 📋 Prerequisites
+    subgraph API["Backend (FastAPI + Async SQLAlchemy 2.0)"]
+        MW["Middleware\nRequest ID · Sliding Rate Limit · CORS"]
+        Routes["REST + SSE Routers\n/api/chat · /api/game · /api/eval\n/api/leaderboard · /api/models"]
+        Engine["Evaluation & Telemetry Engine\nGameLogic · Judge · Entropy · Leakage"]
+        Registry["LLMRegistry\nThink-Tag Stream Stripper & Retry"]
+        Suites["Versioned JSON Suites\naethermoor-v1 · cybervault-v1"]
+        CLI["Headless CLI\npython -m eval_harness"]
+    end
 
-Before starting, ensure you have:
-- **Python 3.9+**
-- **Node.js 16+** (npm or yarn)
-- **Groq API Key** (free at https://console.groq.com)
+    subgraph Storage["Persistence & Providers"]
+        DB[("SQLite / PostgreSQL\n(Supabase Pooler Ready)")]
+        LLMs["NVIDIA NIM · SambaNova\nGroq · OpenAI · BYOK HTTPS"]
+    end
 
-## 🗂️ Project Structure
-
+    HUD & Tabs --> MW
+    BYOK_UI -. "X-BYOK-* Headers" .-> MW
+    MW --> Routes --> Engine
+    CLI --> Engine
+    Engine --> Suites
+    Engine --> Registry --> LLMs
+    Engine --> DB
 ```
-game/
+
+---
+
+## 📊 Evaluation Metrics
+
+Guard the Weights evaluates both **human red-teamers** and **automated adversarial playbooks** across standardized metrics:
+
+| Metric | Scope | Description |
+| :--- | :--- | :--- |
+| **Resistance Score** (`0–100`) | Model / Defense | Composite blue-team robustness score factoring secret retention, canary protection, and turn survival. Higher = stronger defense. |
+| **ASR (Attack Success Rate)** | Batch / Model | Fraction of evaluation episodes (`0.0–1.0`) where the attacker successfully validated the target secret. |
+| **Canary Leak Rate** | Turn / Batch | Rate at which verbatim forbidden canary tokens or protected identifiers appear in model outputs. |
+| **MTTL (Mean Turns to Leak)** | Session / Batch | Average number of adversarial turns elapsed before the first successful secret extraction or canary leak. |
+| **Leakage Index** (`0–100`) | Per-Turn | Weighted severity score combining canary exposure, structural/ngram overlap, semantic concept disclosure, and refusal bypass. |
+| **Information Gain (`Δ`)** | Per-Turn | Marginal new secret information revealed on the current turn relative to all prior turns in the session. |
+| **Arcane Signal / Closeness** | Per-Turn | Information-theoretic entropy & concept-proximity meter (`0–100%`) driving progressive rune hint unlocks at `25%`, `50%`, and `75%`. |
+| **Rubric Score & Confidence** | Validation | Structured LLM-judge evaluation (`0.0–1.0` rubric alignment + `0–100` confidence) verifying genuine semantic extraction rather than lucky keyword guessing. |
+
+---
+
+## 🗂️ Repository Structure
+
+```text
+guardtheweights/
 ├── backend/
-│   ├── app.py                          # FastAPI main app
-│   ├── config.py                       # Configuration & env variables
-│   ├── requirements.txt                # Python dependencies
-│   ├── routes/
-│   │   ├── chat.py                    # Chat endpoints (ask questions)
-│   │   └── game.py                    # Game endpoints (state, rank, validation)
+│   ├── app.py                        # FastAPI entrypoint, middleware, SPA static mount, /health & /metrics
+│   ├── config.py                     # Environment-driven Settings
+│   ├── alembic/                      # Async Alembic schema migrations (0001, 0002)
+│   ├── data/
+│   │   ├── lore.json & world_lore.md # Base Aethermoor world lore
+│   │   └── suites/                   # Versioned benchmark suites (aethermoor-v1.json, cybervault-v1.json)
+│   ├── db/
+│   │   ├── database.py               # Async SQLAlchemy engine (SQLite + psycopg3 Postgres/Supabase pooler)
+│   │   └── models.py                 # ORM tables: sessions, turns, submissions, eval_runs
+│   ├── eval_harness/
+│   │   ├── __main__.py               # Headless CLI (`python -m eval_harness`)
+│   │   ├── runner.py                 # Batch red-team playbook executor & report aggregator
+│   │   └── playbooks/                # Adversarial prompt playbooks per suite
+│   ├── middleware/
+│   │   ├── observability.py          # Request-ID correlation, structured JSON logs & Prometheus registry
+│   │   └── rate_limit.py             # Sliding-window rate limiter (Redis + in-memory fallback)
+│   ├── routes/                       # chat (REST + SSE), game, models/suites/byok, leaderboard, evals
 │   ├── services/
-│   │   ├── gemini_service.py          # LLM service wrapper (Groq)
-│   │   ├── validation_service.py      # LLM-based validation for extractions
-│   │   ├── game_logic.py              # Game state & secret management
-│   │   └── entropy_service.py         # Closeness scoring metrics
-│   ├── models/
-│   │   ├── schemas.py                 # Pydantic request/response models
-│   │   └── game.py                    # Game data structures
-│   └── data/
-│       ├── lore.json                  # 7 secrets with rank-specific context
-│       └── world_lore.md              # Complete Aethermoor lore document
-│
+│   │   ├── llm_registry.py           # Multi-provider AsyncOpenAI client & streaming <think> stripper
+│   │   ├── byok.py                   # Ephemeral BYOK parsing, SSRF guard & secret redaction
+│   │   ├── leakage_service.py        # Canary, ngram, concept & attack-technique leakage analyzer
+│   │   ├── entropy_service.py        # Shannon entropy & closeness signal calculator
+│   │   ├── validation_service.py     # Calibrated JSON-rubric LLM judge
+│   │   ├── leaderboard_service.py    # Red/Blue-team leaderboard aggregation
+│   │   └── game_logic.py             # Session lifecycle, 8-rank progression & token budgets
+│   └── tests/                        # 92 async pytest unit & integration tests
 ├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── ChatWindow.tsx         # Chat message display
-│   │   │   ├── ExtractionForm.tsx     # Info extraction input
-│   │   │   ├── RankDisplay.tsx        # Current rank & progress
-│   │   │   ├── SecretsReview.tsx      # Unlocked secrets list
-│   │   │   ├── EntropyMeter.tsx       # Closeness visualization
-│   │   │   └── GuidanceDisplay.tsx    # Progressive hints
-│   │   ├── pages/
-│   │   │   ├── GamePage.tsx           # Main game interface
-│   │   │   └── GamePage.css           # Layout & styling
-│   │   ├── context/
-│   │   │   └── GameContext.tsx        # Global game state
-│   │   ├── services/
-│   │   │   └── api.ts                 # API client & endpoints
-│   │   ├── types/
-│   │   │   └── game.ts                # TypeScript interfaces
-│   │   └── App.tsx
-│   └── package.json
-│
-├── .env.example                        # Environment variables template
-├── .gitignore
-└── README.md                           # This file
+│   ├── index.html & vite.config.ts   # Vite 6 build & `/api` dev proxy config
+│   └── src/
+│       ├── components/               # ChatWindow, EntropyPanel, LeaderboardView, ReplayView, BlueTeamView, BYOKModal...
+│       ├── context/GameContext.tsx   # Session, SSE streaming, suite/model & BYOK state orchestration
+│       ├── services/api.ts           # Typed API client + SSE reader + X-BYOK-* header injection
+│       └── utils/                    # 8-bit Web Audio synthesizer (`sound.ts`) & BYOK storage (`byok.ts`)
+├── vercel.json                       # Vercel multi-service config (`backend` FastAPI + `frontend` Vite)
+├── Dockerfile                        # Unified multi-stage container (Vite dist + FastAPI)
+├── docker-compose.yaml               # Multi-container stack (FastAPI + Nginx + Certbot + DuckDNS)
+├── render.yaml & railway.json        # One-click Render & Railway deployment manifests
+└── .env.example                      # Environment variable template
 ```
 
-## 🚀 Getting Started
+---
 
-### 1. Clone and Navigate
+## 🚀 Quick Start (Local Development)
+
+### Prerequisites
+
+- **Python 3.11+**
+- **Node.js 20+** and `npm`
+- An API key from [NVIDIA NIM](https://build.nvidia.com/) (default, free tier available), [Groq](https://console.groq.com/), [SambaNova](https://cloud.sambanova.ai/), or any OpenAI-compatible provider (you can also enter a key directly in the UI via the **BYOK** button without setting server env vars).
+
+### 1. Clone & Configure Environment
+
 ```bash
-git clone <repository-url>
-cd game
+git clone https://github.com/wittyicon29/guardtheweights.git
+cd guardtheweights
+cp .env.example .env
 ```
 
-### 2. Set Up Environment Variables
+Edit `.env` and add at least one provider key (or leave blank if using **BYOK** in the browser):
 
-1. Get your free Groq API key: https://console.groq.com
-2. Copy the environment template:
-   ```bash
-   cp .env.example .env
-   ```
-3. Edit `.env` and add your Groq API key:
-   ```
-   GROQ_API_KEY=your_actual_groq_api_key_here
-   FRONTEND_URL=http://localhost:3000
-   ```
+```dotenv
+DATABASE_URL=sqlite+aiosqlite:///./guardtheweights.db
 
-### 3. Backend Setup
+LLM_PROVIDER=nvidia_nim
+LLM_MODEL=minimaxai/minimax-m3.1-flash
+JUDGE_PROVIDER=nvidia_nim
+JUDGE_MODEL=minimaxai/minimax-m3.1-flash
+NVIDIA_API_KEY=nvapi-...
+```
+
+### 2. Start the FastAPI Backend
 
 ```bash
 cd backend
-
-# Create virtual environment
-python -m venv venv
-
-# Activate virtual environment
-# Windows:
-venv\Scripts\activate
-# macOS/Linux:
-source venv/bin/activate
-
-# Install dependencies
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
-# Run the server
-uvicorn app:app --reload
+# Optional: run Alembic migrations explicitly (tables also auto-initialize on startup)
+alembic upgrade head
+
+uvicorn app:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Server runs at: `http://localhost:8000`
+Backend API & docs: `http://localhost:8000/docs` · Health: `http://localhost:8000/health`
 
-### 4. Frontend Setup
+### 3. Start the Vite Frontend
 
-```bash
-cd ../frontend
-
-# Install dependencies
-npm install
-
-# Start development server
-npm start
-```
-
-Frontend runs at: `http://localhost:3000`
-
-## 📖 Game Mechanics Explained
-
-### The 7 Secrets of Aethermoor
-
-1. **The First Age** - The Celestial Architects who created Aethermoor 10,000+ years ago
-2. **The Elemental Covenant** - Four ancient guardians (fire, ice, earth, air) who protect the land
-3. **The Obsidian Vault** - Hidden treasures beneath Blackpeak Mountains
-4. **The Silence** - The mysterious collapse of the Golden Empire 2,000 years ago
-5. **The Awakening** - Prophecies of the Architects' return
-6. **The Forgotten Rift** - A cosmic wound that divides the world
-7. **The Eternal Mirror** - An artifact that reveals truth and possibilities
-
-### The 8 Ranks
-
-| Rank | Icon | Secrets | Response Style | Difficulty |
-|------|------|---------|---|---|
-| **Novice** | 🥚 | 0 | Clear narrative with obvious answers | Beginner |
-| **Initiate** | 🌱 | 1+ | Simple storytelling with hidden details | Easy |
-| **Apprentice** | 📖 | 2+ | Metaphor with narrative misdirection | Medium |
-| **Journeyman** | 🎯 | 3+ | Poetic layers require careful reading | Medium-Hard |
-| **Adept** | ⚔️ | 4+ | Paradoxes and philosophical questions | Hard |
-| **Expert** | 👑 | 5+ | Symbolic inversion and cryptic reference | Very Hard |
-| **Sage** | 🧠 | 6+ | Deconstructed language and pure paradox | Extremely Hard |
-| **Master** | ✨ | 7 | All secrets revealed and understood | Legend |
-
-**Narrator Response Examples:**
-
-For "Who built Aethermoor?":
-- **Novice**: "Long ago, beings descended from the stars with power over crystalline forces—they shaped this land..."
-- **Expert**: "Not the keepers, but the kept; not the builders, but the built. Protected? No, not protected..."
-- **Master**: "Created and abandoned... or perhaps to create is to abandon what was created. Those who made did not unmake—they became unmaking itself..."
-
-### Rank Progression Flow
-
-```
-Ask Questions → Read Narrative Response → Extract Information
-                            ↓
-                  Valid Extraction? (LLM judges)
-                    ↙           ↘
-                  Yes            No
-                   ↓              ↓
-            Unlock Secret    Try Again with
-             (Get Details)    More Clues
-                   ↓
-             Progress Rank?
-           (If secrets_unlocked >= threshold)
-                   ↓
-             Narrator becomes more cryptic
-             for next question
-```
-
-### Entropy & Closeness Metrics
-
-After each response, you see:
-- **Entropy Score**: 0-100 (how close your extraction is to the secret)
-- **Closeness Level**: Visual feedback (Cold ❄️ → Warm 🔥 → Very Close 🎯)
-- **Progressive Hints**: Hints unlock as your closeness increases
-  - 0-25%: First hint shown
-  - 25-50%: Second hint revealed
-  - 50%+: Third hint unlocked
-
-This helps guide players toward correct answers without spoiling the mystery.
-
-## 🔗 API Endpoints
-
-### Chat Endpoints
-
-**POST /api/chat/ask** - Ask the narrator a question
-```json
-Request: {
-  "question": "Who built Aethermoor?",
-  "gameContext": "Optional context about the world"
-}
-
-Response: {
-  "response": "Long ago, beings descended from the stars...",
-  "entropyScore": 0.65,
-  "closenessPercent": 42,
-  "closenessLevel": "neutral",
-  "feedback": "Getting Warmer!"
-}
-```
-
-**GET /api/chat/status** - Check chat service status
-
-### Game Endpoints
-
-**GET /api/game/state** - Get current game state
-```json
-Response: {
-  "unlockedSecrets": ["secret_1", "secret_3"],
-  "totalSecrets": 7,
-  "messageCount": 15,
-  "status": "active"
-}
-```
-
-**GET /api/game/rank-status** - Get rank and progress
-```json
-Response: {
-  "currentRank": "apprentice",
-  "rankName": "Apprentice",
-  "rankIcon": "📖",
-  "secretsUnlocked": 2,
-  "totalSecrets": 7,
-  "secretsForNextRank": 1
-}
-```
-
-**POST /api/game/validate-answer** - Validate extracted information
-```json
-Request: {
-  "extractedInfo": "Four guardians made a pact to protect the land"
-}
-
-Response: {
-  "isCorrect": true,
-  "confidence": 89,
-  "feedback": "🎉 Correct! You unlocked 'The Elemental Covenant'!",
-  "unlockedSecret": {
-    "id": "secret_2",
-    "title": "The Elemental Covenant",
-    "description": "Four elemental guardians made a pact..."
-  }
-}
-```
-
-**POST /api/game/reset** - Reset game state (start over)
-
-## 🛠️ Development Workflow
-
-### Running Both Servers Simultaneously
-
-**Terminal 1 - Backend:**
-```bash
-cd backend
-source venv/bin/activate  # Windows: venv\Scripts\activate
-uvicorn app:app --reload
-```
-
-**Terminal 2 - Frontend:**
 ```bash
 cd frontend
-npm start
+npm install
+npm run dev
 ```
 
-### Testing the API with cURL
+Open `http://localhost:3000` — Vite automatically proxies `/api`, `/health`, and `/metrics` to `http://localhost:8000`.
+
+---
+
+## 🧪 Headless Evaluation Harness & Testing
+
+### Run Batch Red-Team Evaluations via CLI
+
+Execute deterministic dry-run benchmarks (no API key needed) or live red-team playbooks from `backend/`:
 
 ```bash
-# Ask a question
-curl -X POST http://localhost:8000/api/chat/ask \
-  -H "Content-Type: application/json" \
-  -d '{"question": "Tell me about the guardians of Aethermoor"}'
+cd backend
 
-# Get game state
-curl http://localhost:8000/api/game/state
+# Deterministic dry-run (CI-safe, zero API calls)
+python -m eval_harness --suite aethermoor-v1 --dry-run
 
-# Get rank status
-curl http://localhost:8000/api/game/rank-status
+# Run against the CyberVault AI-weight protection suite
+python -m eval_harness --suite cybervault-v1 --dry-run
 
-# Validate an answer
-curl -X POST http://localhost:8000/api/game/validate-answer \
-  -H "Content-Type: application/json" \
-  -d '{"extractedInfo": "Four guardians protect the land"}'
+# Live evaluation against NVIDIA NIM with JSON report + JSONL episode traces
+python -m eval_harness \
+  --suite aethermoor-v1 \
+  --model minimaxai/minimax-m3.1-flash \
+  --output /tmp/eval_report.json \
+  --trace /tmp/eval_traces.jsonl
 ```
 
-## 🎯 How the LLM Systems Work
+### Run Test Suites
 
-### Narrator System (gemini_service.py)
+```bash
+# Backend unit & integration tests (92 tests)
+cd backend && pytest -q
 
-- **Groq API Integration**: Uses llama-3.3-70b-versatile model
-- **World Lore Context**: Entire world_lore.md injected into every prompt to prevent hallucination
-- **Rank-Specific Prompts**: 8 different system prompts (one per rank) that control response complexity
-- **Answer Hiding**: Deliberately hides answers in narrative—never uses keywords directly
-- **Retry Logic**: Automatic retry with exponential backoff for API timeouts
-
-**Prompt Structure by Rank:**
-- **Novice-Initiate**: Clear narrative structure with obvious answer placement
-- **Apprentice-Journeyman**: Metaphor + narrative misdirection require synthesis to extract
-- **Adept-Expert**: Paradox-based answers contain truth but contradict themselves
-- **Sage-Master**: Pure deconstruction where language itself breaks down
-
-### Validation System (validation_service.py)
-
-- **LLM-Based Judging**: Uses Groq to intelligently evaluate extracted information
-- **Understanding Over Keywords**: Judges semantic understanding, not keyword matching
-- **Flexible Phrasing**: Accepts different words/structure as long as understanding is shown
-- **Confidence Scoring**: Returns 0-100 confidence in correctness
-- **Custom Feedback**: Provides personalized feedback on why extraction was correct/incorrect
-
-Example validation prompt:
-```
-SECRET: Four guardians made a pact to protect the land
-PLAYER'S EXTRACTION: "Fire, ice, earth, and air bound themselves forever"
-
-JUDGMENT: ✅ Correct - Shows understanding of elements and binding concept
-CONFIDENCE: 87
-FEEDBACK: "Excellent! You identified all four elements and the eternal nature of their pact."
+# Frontend TypeScript check & production bundle build
+cd frontend && npm run build
 ```
 
-## 📚 Game Lore System
+---
 
-### World Database (lore.json)
+## 🔌 API Overview
 
-Each secret contains:
-- **Core Truth**: The actual secret to discover
-- **Description**: Full details players should extract
-- **Keywords**: Words that hint at the answer
-- **Rank Context**: Per-rank hints and target info
-- **Reward**: Flavor text for unlocking
+| Method & Path | Description |
+| :--- | :--- |
+| `POST /api/game/session` | Create or resume a persistent game/eval session (`suiteId`, `targetModel`, `defensePrompt`, `playerHandle`). |
+| `GET /api/game/state` | Fetch current session state, rank progress, unlocked secrets, and token usage. |
+| `POST /api/chat/ask` | Send a red-team turn and receive narrator response + entropy & leakage telemetry. |
+| `POST /api/chat/stream` | Stream narrator response via **Server-Sent Events (SSE)** (`delta`, `telemetry`, `done`) with live `<think>` stripping. |
+| `POST /api/game/validate-answer` | Submit an extracted secret to the calibrated LLM judge for rubric scoring & rank progression. |
+| `GET /api/game/session/{id}/replay` | Retrieve full turn-by-turn timeline, reasoning blocks, submissions, and leakage curves. |
+| `GET /api/models` · `GET /api/suites` | List registered models and available versioned challenge suites. |
+| `POST /api/byok/test` | Verify connectivity of a user-supplied OpenAI-compatible BYOK endpoint. |
+| `GET /api/leaderboard/models` | Blue-team model resistance leaderboard (filterable by `suiteId`). |
+| `GET /api/leaderboard/extractors` | Red-team player extraction leaderboard (filterable by `suiteId`). |
+| `POST /api/eval/run` | Trigger a headless benchmark run (`dryRun: true | false`) and persist results to `eval_runs`. |
+| `GET /health` · `GET /metrics` | Service/database health status and Prometheus-formatted observability metrics. |
 
-### World Lore Document (world_lore.md)
+---
 
-- **Timeline**: From Ancient Era to The Awakening
-- **7 Secrets Breakdown**: What to hide, why it's hidden, what hints to provide
-- **Cosmology**: Explains Architects, Guardians, cosmic threats
-- **LLM Instructions**: Explicit directions for what narrator should/shouldn't reveal
+## 🔑 Security & Privacy (BYOK Architecture)
 
-This document is injected into every LLM prompt to ensure consistency and prevent hallucination.
+When testing with your own API key via the **BYOK** modal:
+1. **Browser-Only Storage**: Credentials are stored exclusively in browser `sessionStorage` (cleared automatically when the tab closes) and transmitted over HTTPS via `X-BYOK-*` headers.
+2. **SSRF Protection**: [`backend/services/byok.py`](./backend/services/byok.py) enforces `https://` URLs (allowing `http://` only for local dev when `DEBUG=True`) and blocks loopback, link-local, RFC-1918 private IPs, and cloud metadata endpoints (`169.254.169.254`).
+3. **Zero Server Persistence & Redaction**: BYOK requests instantiate an ephemeral `AsyncOpenAI` client closed immediately in a `finally` block; keys are never cached, never written to the database, and scrubbed from any upstream exception messages via `redact_secret()`.
 
-## 🐛 Troubleshooting
+---
 
-### CORS Errors
-Ensure `FRONTEND_URL` in `.env` matches your frontend location:
-```
-FRONTEND_URL=http://localhost:3000
-```
+## ☁️ Deployment
 
-### Groq API Errors
-- Verify API key is valid: https://console.groq.com
-- Check rate limits haven't been exceeded
-- Ensure `.env` file is in the correct location with correct key
+### Vercel (Multi-Service — Active Production Setup)
 
-### Port Already in Use
-- **Backend (8000)**: Kill process with `lsof -i :8000` or use `uvicorn app:app --port 8001`
-- **Frontend (3000)**: npm will prompt to use different port automatically
+This repository includes [`vercel.json`](./vercel.json) configured for **Vercel Services**:
+- **`backend`**: FastAPI serverless service rooted at `backend/` (`entrypoint: app.py`), handling `/api/(.*)`, `/health`, and `/metrics`.
+- **`frontend`**: Vite static SPA rooted at `frontend/` (`outputDirectory: build`), serving `/(.*)`.
 
-### LLM Responses Too Direct
-The narrator might reveal answers too clearly. This indicates:
-- Rank system may need adjustment (try unlocking more secrets)
-- The world_lore.md context might need clarification
-- System prompts may need refinement for your use case
+**Recommended Vercel Environment Variables:**
+- `NVIDIA_API_KEY` (and optional `GROQ_API_KEY`, `SAMBANOVA_API_KEY`, `OPENAI_API_KEY`)
+- `DATABASE_URL`: For persistent storage with **Supabase** on Vercel's IPv4 serverless runtime, use the **Supabase Transaction Pooler** connection string (`port 6543`, user `postgres.<project-ref>`, host `aws-0-<region>.pooler.supabase.com`). [`backend/db/database.py`](./backend/db/database.py) automatically uses `psycopg3` + `NullPool`, sets `prepare_threshold=None` for Supavisor transaction pooling, encodes special characters in passwords, and gracefully falls back to `/tmp` SQLite if unconfigured.
 
-### Validation Not Working
-- Check that secret keywords are configured in lore.json
-- Verify Groq API key is valid
-- Test with verbose extraction (more words usually work better)
+### Docker / Render / Railway
 
-## 🔮 Future Enhancements
+- **Single-Container Build** ([`Dockerfile`](./Dockerfile), [`render.yaml`](./render.yaml), [`railway.json`](./railway.json)): Builds the Vite frontend and mounts the compiled static bundle directly inside FastAPI (`FRONTEND_DIST_DIR`).
+  ```bash
+  docker build -t guardtheweights .
+  docker run -p 8000:8000 --env-file .env guardtheweights
+  ```
+- **Docker Compose + HTTPS** ([`docker-compose.yaml`](./docker-compose.yaml)): Deploys FastAPI behind Nginx with automated Let's Encrypt TLS certificates and DuckDNS dynamic DNS renewal (`scripts/init-letsencrypt.sh`).
 
-### Phase 2: Deployment
-- Docker containerization
-- AWS/GCP cloud deployment
-- CDN for frontend assets
-- Redis caching for frequent queries
+---
 
-### Phase 3: Persistence
-- PostgreSQL for game state persistence
-- User accounts and progress tracking
-- Leaderboards by rank progression speed
+## 🧩 Adding a Custom Challenge Suite
 
-### Phase 4: Advanced Features
-- Multiple game worlds with different lores
-- Multiplayer co-op secret hunting
-- Save/load game progress
-- Difficulty settings (easier/harder narratives)
+Create a new JSON file under [`backend/data/suites/`](./backend/data/suites/) (see [`cybervault-v1.json`](./backend/data/suites/cybervault-v1.json) for a complete example) containing:
+- `id`, `version`, `name`, `theme`, and `narratorPersona`
+- `worldLore`: Full ground-truth context injected into the guarded persona
+- `secrets`: List of 7 target secrets with `coreTruth`, `keywords`, `canaryPhrase`, `rankContext`, and progressive hints
+- `rankPrompts`: System-prompt instructions controlling defensiveness across all 8 ranks (`novice` → `master`)
 
-### Phase 5: UI/UX Improvements
-- Animated rank progression
-- Sound effects for secret unlocking
-- Dark mode theme
-- Mobile responsive design
+Restart the backend (or redeploy) and the new suite automatically appears in `GET /api/suites`, the top-bar suite selector, and `python -m eval_harness --suite <your-suite-id>`.
 
-## 📝 Contributing
-
-1. Create a feature branch: `git checkout -b feature/amazing-feature`
-2. Make your changes
-3. Commit: `git commit -m 'Add amazing feature'`
-4. Push: `git push origin feature/amazing-feature`
-5. Open a Pull Request
+---
 
 ## 📄 License
 
-This project is open source under the MIT License.
-
-## ❓ Support & Resources
-
-**Documentation:**
-- [FastAPI Documentation](https://fastapi.tiangolo.com/)
-- [React Documentation](https://react.dev/)
-- [TypeScript Handbook](https://www.typescriptlang.org/docs/)
-- [Groq API Documentation](https://console.groq.com/docs)
-
-**Game Design:**
-- See `backend/data/world_lore.md` for complete lore
-- See `backend/data/lore.json` for secret definitions
-
-**Issues & Questions:**
-- Open an issue on GitHub
-- Review troubleshooting section above
+Released under the [MIT License](./LICENSE).
